@@ -209,7 +209,7 @@ fun ReaderPane(
                 }
 
                 // Floating Material 3 Expressive Pill Control Bar
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = !immersiveMode,
                     enter = slideInVertically { it } + fadeIn(),
                     exit = slideOutVertically { it } + fadeOut(),
