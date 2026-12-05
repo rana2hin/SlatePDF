@@ -1,0 +1,64 @@
+name: Auto Apply Patches
+
+on:
+  push:
+    paths:
+      - 'Patches/*.patch'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply-patches:
+    runs-on: ubuntu-latest
+    if: "!contains(github.event.head_commit.message, '[skip-patch]')"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.PATCH_BOT_TOKEN || github.token }}
+          fetch-depth: 0
+
+      - name: Apply patches and move to Patches/Applied
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          patches=(Patches/*.patch)
+          if [ ${#patches[@]} -eq 0 ]; then
+            echo "No .patch files found in Patches/."
+            exit 0
+          fi
+
+          mkdir -p Patches/Applied
+          applied_list=""
+
+          for patch in "${patches[@]}"; do
+            filename="$(basename "$patch")"
+            echo "Applying $patch..."
+
+            if git apply --whitespace=nowarn "$patch"; then
+              dest="Patches/Applied/$filename"
+              if [ -e "$dest" ]; then
+                ts="$(date +%Y%m%d%H%M%S)"
+                dest="Patches/Applied/${filename%.patch}_${ts}.patch"
+              fi
+              git mv "$patch" "$dest"
+              applied_list+="$filename "
+              echo "Applied and moved to $dest"
+            else
+              echo "::error::Failed to apply $patch"
+              exit 1
+            fi
+          done
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: auto-apply patches (${applied_list% }) [skip-patch]"
+            git push
+          fi
