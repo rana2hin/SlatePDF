@@ -1,0 +1,2536 @@
+diff --git a/.github/workflows/android-build.yml b/.github/workflows/android-build.yml
+new file mode 100644
+index 0000000..ac73f84
+--- /dev/null
++++ b/.github/workflows/android-build.yml
+@@ -0,0 +1,38 @@
++name: Build SlatePDF Android APK
++
++on:
++  push:
++    branches: [ main, master ]
++  pull_request:
++    branches: [ main, master ]
++  workflow_dispatch:
++
++jobs:
++  build:
++    name: Assemble Debug APK
++    runs-on: ubuntu-latest
++
++    steps:
++      - name: Checkout repository
++        uses: actions/checkout@v4
++
++      - name: Set up JDK 17
++        uses: actions/setup-java@v4
++        with:
++          java-version: '17'
++          distribution: 'temurin'
++
++      - name: Set up Gradle
++        uses: gradle/actions/setup-gradle@v4
++        with:
++          gradle-version: '8.11.1'
++
++      - name: Build Debug APK
++        run: gradle assembleDebug --stacktrace
++
++      - name: Upload Debug APK
++        uses: actions/upload-artifact@v4
++        with:
++          name: SlatePDF-debug-apk
++          path: app/build/outputs/apk/debug/app-debug.apk
++          retention-days: 30
+diff --git a/BUILD_GUIDE.md b/BUILD_GUIDE.md
+new file mode 100644
+index 0000000..2be2c4e
+--- /dev/null
++++ b/BUILD_GUIDE.md
+@@ -0,0 +1,22 @@
++# SlatePDF — Native Android Tablet PDF Reader
++
++A tablet-first, native Kotlin + Jetpack Compose + Material 3 PDF reader built for large screens.
++
++## Included in This Initial Build
++- **Multi-Tab PDF Browsing:** Open and switch between multiple PDFs with independent scroll position, zoom, view mode, and reading theme per tab.
++- **Dual-Page Book Spread:** Toggle between single-page continuous scroll and two-page spread mode with an optional Cover Page Offset (page 1 solo, then 2–3, 4–5, etc.).
++- **Side-by-Side Split-Screen Tabs:** Split the tablet screen into two independent tabbed panes with a draggable divider (30%–70%). Open different PDFs in each pane, move tabs across panes, swap panes, or duplicate a PDF to read two sections side-by-side.
++- **High-Performance Native Engine:** Thread-safe `PdfRenderer` engine with shared URI sessions, background `Dispatchers.IO` decoding, and dynamic LRU `Bitmap` caching.
++- **Material 3 Reading Modes:** Dynamic Color (Material You), Day, Sepia, Dark Smart-Invert, and OLED True Black via GPU `ColorFilter.colorMatrix`.
++- **Collapsible Thumbnail Pane & Page Scrubber:** Fast visual navigation per pane.
++- **Starter Ink & Highlighter Layer:** Per-page freehand Pen, multiply-blend Highlighter, Undo, and Clear.
++
++## Applying This Patch & Building on GitHub Actions
++1. Apply the patch in your local clone of your GitHub repository:
++   ```bash
++   git apply slate_pdf_reader.patch
++   git add .
++   git commit -m "feat: initial SlatePDF Android tablet reader with tabs, dual-page, and split-screen"
++   git push origin main
++   ```
++2. Open the **Actions** tab on GitHub — the **Build SlatePDF Android APK** workflow runs automatically and uploads `SlatePDF-debug-apk` as a downloadable artifact.
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+new file mode 100644
+index 0000000..983906c
+--- /dev/null
++++ b/app/build.gradle.kts
+@@ -0,0 +1,70 @@
++plugins {
++    id("com.android.application")
++    id("org.jetbrains.kotlin.android")
++    id("org.jetbrains.kotlin.plugin.compose")
++}
++
++android {
++    namespace = "com.slatepdf.reader"
++    compileSdk = 35
++
++    defaultConfig {
++        applicationId = "com.slatepdf.reader"
++        minSdk = 26
++        targetSdk = 35
++        versionCode = 1
++        versionName = "0.1.0"
++
++        vectorDrawables {
++            useSupportLibrary = true
++        }
++    }
++
++    buildTypes {
++        release {
++            isMinifyEnabled = false
++            proguardFiles(
++                getDefaultProguardFile("proguard-android-optimize.txt"),
++                "proguard-rules.pro"
++            )
++        }
++    }
++
++    compileOptions {
++        sourceCompatibility = JavaVersion.VERSION_17
++        targetCompatibility = JavaVersion.VERSION_17
++    }
++
++    kotlinOptions {
++        jvmTarget = "17"
++    }
++
++    buildFeatures {
++        compose = true
++    }
++
++    packaging {
++        resources {
++            excludes += "/META-INF/{AL2.0,LGPL2.1}"
++        }
++    }
++}
++
++dependencies {
++    implementation("androidx.core:core-ktx:1.15.0")
++    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
++    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
++    implementation("androidx.activity:activity-compose:1.9.3")
++
++    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
++    implementation("androidx.compose.ui:ui")
++    implementation("androidx.compose.ui:ui-graphics")
++    implementation("androidx.compose.ui:ui-tooling-preview")
++    implementation("androidx.compose.foundation:foundation")
++    implementation("androidx.compose.material3:material3")
++    implementation("androidx.compose.material:material-icons-extended")
++
++    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
++
++    debugImplementation("androidx.compose.ui:ui-tooling")
++}
+diff --git a/app/proguard-rules.pro b/app/proguard-rules.pro
+new file mode 100644
+index 0000000..0e14720
+--- /dev/null
++++ b/app/proguard-rules.pro
+@@ -0,0 +1,2 @@
++# SlatePDF ProGuard rules
++-keepattributes *Annotation*
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+new file mode 100644
+index 0000000..0369c20
+--- /dev/null
++++ b/app/src/main/AndroidManifest.xml
+@@ -0,0 +1,36 @@
++<?xml version="1.0" encoding="utf-8"?>
++<manifest xmlns:android="http://schemas.android.com/apk/res/android">
++
++    <application
++        android:allowBackup="true"
++        android:icon="@mipmap/ic_launcher"
++        android:label="@string/app_name"
++        android:roundIcon="@mipmap/ic_launcher_round"
++        android:supportsRtl="true"
++        android:theme="@style/Theme.SlatePDF"
++        android:largeHeap="true"
++        android:hardwareAccelerated="true">
++
++        <activity
++            android:name=".MainActivity"
++            android:exported="true"
++            android:resizeableActivity="true"
++            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden"
++            android:theme="@style/Theme.SlatePDF">
++
++            <intent-filter>
++                <action android:name="android.intent.action.MAIN" />
++                <category android:name="android.intent.category.LAUNCHER" />
++            </intent-filter>
++
++            <intent-filter>
++                <action android:name="android.intent.action.VIEW" />
++                <category android:name="android.intent.category.DEFAULT" />
++                <category android:name="android.intent.category.BROWSABLE" />
++                <data android:scheme="content" />
++                <data android:scheme="file" />
++                <data android:mimeType="application/pdf" />
++            </intent-filter>
++        </activity>
++    </application>
++</manifest>
+diff --git a/app/src/main/java/com/slatepdf/reader/MainActivity.kt b/app/src/main/java/com/slatepdf/reader/MainActivity.kt
+new file mode 100644
+index 0000000..d2e26f9
+--- /dev/null
++++ b/app/src/main/java/com/slatepdf/reader/MainActivity.kt
+@@ -0,0 +1,42 @@
++package com.slatepdf.reader
++
++import android.content.Intent
++import android.os.Bundle
++import androidx.activity.ComponentActivity
++import androidx.activity.compose.setContent
++import androidx.activity.enableEdgeToEdge
++import androidx.activity.viewModels
++import com.slatepdf.reader.ui.WorkspaceScreen
++import com.slatepdf.reader.ui.theme.SlatePdfTheme
++import com.slatepdf.reader.viewmodel.WorkspaceViewModel
++
++class MainActivity : ComponentActivity() {
++
++    private val workspaceViewModel: WorkspaceViewModel by viewModels()
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        enableEdgeToEdge()
++
++        handleIncomingIntent(intent)
++
++        setContent {
++            SlatePdfTheme {
++                WorkspaceScreen(viewModel = workspaceViewModel)
++            }
++        }
++    }
++
++    override fun onNewIntent(intent: Intent) {
++        super.onNewIntent(intent)
++        handleIncomingIntent(intent)
++    }
++
++    private fun handleIncomingIntent(intent: Intent?) {
++        if (intent?.action == Intent.ACTION_VIEW) {
++            intent.data?.let { uri ->
++                workspaceViewModel.openPdfInPane(uri)
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/com/slatepdf/reader/engine/PdfEngine.kt b/app/src/main/java/com/slatepdf/reader/engine/PdfEngine.kt
+new file mode 100644
+index 0000000..34ba96a
+--- /dev/null
++++ b/app/src/main/java/com/slatepdf/reader/engine/PdfEngine.kt
+@@ -0,0 +1,162 @@
++package com.slatepdf.reader.engine
++
++import android.content.Context
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.pdf.PdfRenderer
++import android.net.Uri
++import android.os.ParcelFileDescriptor
++import android.util.LruCache
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.sync.Mutex
++import kotlinx.coroutines.sync.withLock
++import kotlinx.coroutines.withContext
++import java.io.IOException
++
++interface PdfDocumentEngine {
++    suspend fun openDocument(context: Context, uri: Uri): Int
++    suspend fun getPageAspectRatio(uri: Uri, pageIndex: Int): Float
++    suspend fun renderPage(uri: Uri, pageIndex: Int, targetWidthPx: Int, isThumbnail: Boolean = false): Bitmap?
++    suspend fun releaseDocument(uri: Uri)
++    suspend fun releaseAll()
++}
++
++/**
++ * High-performance thread-safe native PdfRenderer engine with:
++ * - Reference-counted document sessions (so split-screen tabs viewing the same PDF share one renderer)
++ * - Dynamic LRU Bitmap cache sized to ~20% of available VM heap
++ * - Coroutine-friendly background IO decoding
++ */
++class NativePdfEngine : PdfDocumentEngine {
++
++    private class OpenSession(
++        val pfd: ParcelFileDescriptor,
++        val renderer: PdfRenderer,
++        val mutex: Mutex = Mutex(),
++        var refCount: Int = 1,
++        val aspectRatios: MutableMap<Int, Float> = mutableMapOf()
++    )
++
++    private val sessionsLock = Mutex()
++    private val sessions = mutableMapOf<String, OpenSession>()
++
++    private val maxCacheKb: Int = ((Runtime.getRuntime().maxMemory() / 1024L) / 5L).toInt().coerceIn(32_768, 262_144)
++
++    private val bitmapCache = object : LruCache<String, Bitmap>(maxCacheKb) {
++        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
++    }
++
++    override suspend fun openDocument(context: Context, uri: Uri): Int = withContext(Dispatchers.IO) {
++        val key = uri.toString()
++        sessionsLock.withLock {
++            sessions[key]?.let { existing ->
++                existing.refCount += 1
++                return@withContext existing.renderer.pageCount
++            }
++
++            val pfd = context.contentResolver.openFileDescriptor(uri, "r")
++                ?: throw IOException("Unable to open PDF file descriptor for $uri")
++            try {
++                val renderer = PdfRenderer(pfd)
++                val session = OpenSession(pfd = pfd, renderer = renderer)
++                sessions[key] = session
++                renderer.pageCount
++            } catch (e: Exception) {
++                pfd.close()
++                throw e
++            }
++        }
++    }
++
++    override suspend fun getPageAspectRatio(uri: Uri, pageIndex: Int): Float = withContext(Dispatchers.IO) {
++        val session = sessionsLock.withLock { sessions[uri.toString()] } ?: return@withContext 0.707f
++        session.mutex.withLock {
++            session.aspectRatios[pageIndex]?.let { return@withContext it }
++            if (pageIndex !in 0 until session.renderer.pageCount) return@withContext 0.707f
++            session.renderer.openPage(pageIndex).use { page ->
++                val ratio = if (page.height > 0) page.width.toFloat() / page.height.toFloat() else 0.707f
++                session.aspectRatios[pageIndex] = ratio
++                ratio
++            }
++        }
++    }
++
++    override suspend fun renderPage(
++        uri: Uri,
++        pageIndex: Int,
++        targetWidthPx: Int,
++        isThumbnail: Boolean
++    ): Bitmap? = withContext(Dispatchers.IO) {
++        val safeWidth = targetWidthPx.coerceIn(120, 2800)
++        // Quantize width to 128px buckets to maximize LRU cache hits across small zoom adjustments
++        val bucketWidth = if (isThumbnail) safeWidth else ((safeWidth + 127) / 128) * 128
++        val cacheKey = "${uri}|p=$pageIndex|w=$bucketWidth|t=$isThumbnail"
++
++        bitmapCache.get(cacheKey)?.let { cached ->
++            if (!cached.isRecycled) return@withContext cached
++        }
++
++        val session = sessionsLock.withLock { sessions[uri.toString()] } ?: return@withContext null
++
++        session.mutex.withLock {
++            // Double-check cache after acquiring lock
++            bitmapCache.get(cacheKey)?.let { cached ->
++                if (!cached.isRecycled) return@withContext cached
++            }
++
++            if (pageIndex !in 0 until session.renderer.pageCount) return@withContext null
++
++            session.renderer.openPage(pageIndex).use { page ->
++                val aspectRatio = if (page.height > 0) page.width.toFloat() / page.height.toFloat() else 0.707f
++                session.aspectRatios[pageIndex] = aspectRatio
++
++                val outWidth = bucketWidth
++                val outHeight = (outWidth / aspectRatio).toInt().coerceIn(120, 4096)
++
++                val config = if (isThumbnail) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
++                val bitmap = Bitmap.createBitmap(outWidth, outHeight, config)
++                val canvas = Canvas(bitmap)
++                canvas.drawColor(Color.WHITE)
++
++                page.render(
++                    bitmap,
++                    null,
++                    null,
++                    PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY
++                )
++
++                bitmapCache.put(cacheKey, bitmap)
++                bitmap
++            }
++        }
++    }
++
++    override suspend fun releaseDocument(uri: Uri) = withContext(Dispatchers.IO) {
++        val key = uri.toString()
++        sessionsLock.withLock {
++            val session = sessions[key] ?: return@withContext
++            session.refCount -= 1
++            if (session.refCount <= 0) {
++                session.mutex.withLock {
++                    runCatching { session.renderer.close() }
++                    runCatching { session.pfd.close() }
++                }
++                sessions.remove(key)
++            }
++        }
++    }
++
++    override suspend fun releaseAll() = withContext(Dispatchers.IO) {
++        sessionsLock.withLock {
++            sessions.values.forEach { session ->
++                session.mutex.withLock {
++                    runCatching { session.renderer.close() }
++                    runCatching { session.pfd.close() }
++                }
++            }
++            sessions.clear()
++            bitmapCache.evictAll()
++        }
++    }
++}
+diff --git a/app/src/main/java/com/slatepdf/reader/model/ReaderModels.kt b/app/src/main/java/com/slatepdf/reader/model/ReaderModels.kt
+new file mode 100644
+index 0000000..3e16f9c
+--- /dev/null
++++ b/app/src/main/java/com/slatepdf/reader/model/ReaderModels.kt
+@@ -0,0 +1,102 @@
++package com.slatepdf.reader.model
++
++import android.net.Uri
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.Color
++import java.util.UUID
++
++enum class PaneId {
++    LEFT,
++    RIGHT
++}
++
++enum class PageViewMode {
++    SINGLE_CONTINUOUS,
++    DUAL_SPREAD
++}
++
++enum class ReadingTheme {
++    DAY,
++    SEPIA,
++    DARK_INVERT,
++    OLED_BLACK
++}
++
++enum class InkTool {
++    NONE,
++    PEN,
++    HIGHLIGHTER
++}
++
++data class InkStroke(
++    val id: String = UUID.randomUUID().toString(),
++    val points: List<Offset>, // Normalized 0f..1f coordinates on the page
++    val color: Color,
++    val widthRatio: Float,    // Stroke width relative to page width
++    val isHighlighter: Boolean
++)
++
++data class RecentDocument(
++    val uriString: String,
++    val title: String,
++    val lastOpenedEpochMs: Long
++)
++
++data class PdfTab(
++    val id: String = UUID.randomUUID().toString(),
++    val uri: Uri,
++    val title: String,
++    val pageCount: Int = 0,
++    val currentPage: Int = 0,
++    val viewMode: PageViewMode = PageViewMode.SINGLE_CONTINUOUS,
++    val coverPageSeparate: Boolean = true,
++    val readingTheme: ReadingTheme = ReadingTheme.DAY,
++    val zoomScale: Float = 1f,
++    val showThumbnails: Boolean = false,
++    val inkTool: InkTool = InkTool.NONE,
++    val inkColor: Color = Color(0xFFD93025),
++    val highlighterColor: Color = Color(0xFFFFEB3B),
++    val strokesByPage: Map<Int, List<InkStroke>> = emptyMap()
++)
++
++data class ReaderPaneState(
++    val paneId: PaneId,
++    val tabs: List<PdfTab> = emptyList(),
++    val activeTabId: String? = null
++) {
++    val activeTab: PdfTab?
++        get() = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
++}
++
++data class WorkspaceUiState(
++    val isSplitScreen: Boolean = false,
++    val splitRatio: Float = 0.5f,
++    val focusedPane: PaneId = PaneId.LEFT,
++    val immersiveMode: Boolean = false,
++    val leftPane: ReaderPaneState = ReaderPaneState(PaneId.LEFT),
++    val rightPane: ReaderPaneState = ReaderPaneState(PaneId.RIGHT),
++    val recentDocuments: List<RecentDocument> = emptyList(),
++    val errorMessage: String? = null
++)
++
++data class PageSpread(
++    val spreadIndex: Int,
++    val leftPageIndex: Int,
++    val rightPageIndex: Int?
++)
++
++fun buildPageSpreads(pageCount: Int, coverPageSeparate: Boolean): List<PageSpread> {
++    if (pageCount <= 0) return emptyList()
++    val spreads = mutableListOf<PageSpread>()
++    var page = 0
++    if (coverPageSeparate) {
++        spreads.add(PageSpread(spreadIndex = 0, leftPageIndex = 0, rightPageIndex = null))
++        page = 1
++    }
++    while (page < pageCount) {
++        val right = if (page + 1 < pageCount) page + 1 else null
++        spreads.add(PageSpread(spreadIndex = spreads.size, leftPageIndex = page, rightPageIndex = right))
++        page += 2
++    }
++    return spreads
++}
+diff --git a/app/src/main/java/com/slatepdf/reader/ui/WorkspaceScreen.kt b/app/src/main/java/com/slatepdf/reader/ui/WorkspaceScreen.kt
+new file mode 100644
+index 0000000..b3522b1
+--- /dev/null
++++ b/app/src/main/java/com/slatepdf/reader/ui/WorkspaceScreen.kt
+@@ -0,0 +1,277 @@
++package com.slatepdf.reader.ui
++
++import android.net.Uri
++import androidx.activity.compose.rememberLauncherForActivityResult
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.compose.foundation.background
++import androidx.compose.foundation.gestures.detectHorizontalDragGestures
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.BoxWithConstraints
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxHeight
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.statusBarsPadding
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.rounded.FolderOpen
++import androidx.compose.material.icons.rounded.SwapHoriz
++import androidx.compose.material.icons.rounded.VerticalSplit
++import androidx.compose.material3.FilledTonalIconButton
++import androidx.compose.material3.Icon
++import androidx.compose.material3.IconButton
++import androidx.compose.material3.IconButtonDefaults
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Scaffold
++import androidx.compose.material3.SnackbarHost
++import androidx.compose.material3.SnackbarHostState
++import androidx.compose.material3.Surface
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import com.slatepdf.reader.model.PaneId
++import com.slatepdf.reader.ui.components.ReaderPane
++import com.slatepdf.reader.viewmodel.WorkspaceViewModel
++
++@Composable
++fun WorkspaceScreen(
++    viewModel: WorkspaceViewModel,
++    modifier: Modifier = Modifier
++) {
++    val uiState by viewModel.uiState.collectAsState()
++    val snackbarHostState = remember { SnackbarHostState() }
++    var pendingTargetPane by remember { mutableStateOf(PaneId.LEFT) }
++
++    val openPdfLauncher = rememberLauncherForActivityResult(
++        contract = ActivityResultContracts.OpenDocument()
++    ) { uri: Uri? ->
++        if (uri != null) {
++            viewModel.openPdfInPane(uri, pendingTargetPane)
++        }
++    }
++
++    LaunchedEffect(uiState.errorMessage) {
++        val msg = uiState.errorMessage
++        if (msg != null) {
++            snackbarHostState.showSnackbar(msg)
++            viewModel.dismissError()
++        }
++    }
++
++    fun launchPicker(pane: PaneId) {
++        pendingTargetPane = pane
++        openPdfLauncher.launch(arrayOf("application/pdf"))
++    }
++
++    Scaffold(
++        modifier = modifier.fillMaxSize(),
++        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
++        topBar = {
++            if (!uiState.immersiveMode) {
++                Surface(
++                    color = MaterialTheme.colorScheme.surfaceContainer,
++                    tonalElevation = 2.dp
++                ) {
++                    Row(
++                        modifier = Modifier
++                            .fillMaxWidth()
++                            .statusBarsPadding()
++                            .padding(horizontal = 16.dp, vertical = 8.dp),
++                        verticalAlignment = Alignment.CenterVertically,
++                        horizontalArrangement = Arrangement.SpaceBetween
++                    ) {
++                        Row(verticalAlignment = Alignment.CenterVertically) {
++                            Text(
++                                text = "SlatePDF",
++                                style = MaterialTheme.typography.titleLarge,
++                                fontWeight = FontWeight.Bold,
++                                color = MaterialTheme.colorScheme.primary
++                            )
++                            Spacer(modifier = Modifier.width(10.dp))
++                            Surface(
++                                shape = RoundedCornerShape(10.dp),
++                                color = MaterialTheme.colorScheme.secondaryContainer
++                            ) {
++                                Text(
++                                    text = if (uiState.isSplitScreen) "Split View" else "Tablet Reader",
++                                    style = MaterialTheme.typography.labelSmall,
++                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
++                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
++                                )
++                            }
++                        }
++
++                        Row(
++                            verticalAlignment = Alignment.CenterVertically,
++                            horizontalArrangement = Arrangement.spacedBy(6.dp)
++                        ) {
++                            FilledTonalIconButton(onClick = { launchPicker(uiState.focusedPane) }) {
++                                Icon(Icons.Rounded.FolderOpen, contentDescription = "Open PDF")
++                            }
++
++                            IconButton(
++                                onClick = { viewModel.toggleSplitScreen() },
++                                colors = if (uiState.isSplitScreen) {
++                                    IconButtonDefaults.filledTonalIconButtonColors()
++                                } else {
++                                    IconButtonDefaults.iconButtonColors()
++                                }
++                            ) {
++                                Icon(Icons.Rounded.VerticalSplit, contentDescription = "Toggle Side-by-Side Split Screen")
++                            }
++
++                            if (uiState.isSplitScreen) {
++                                IconButton(onClick = { viewModel.swapPanes() }) {
++                                    Icon(Icons.Rounded.SwapHoriz, contentDescription = "Swap Left and Right Panes")
++                                }
++                            }
++                        }
++                    }
++                }
++            }
++        }
++    ) { innerPadding ->
++        BoxWithConstraints(
++            modifier = Modifier
++                .fillMaxSize()
++                .padding(innerPadding)
++        ) {
++            val totalWidthPx = with(LocalDensity.current) { maxWidth.toPx() }.coerceAtLeast(1f)
++
++            if (!uiState.isSplitScreen) {
++                ReaderPane(
++                    paneState = uiState.leftPane,
++                    isSplitScreen = false,
++                    isFocused = true,
++                    immersiveMode = uiState.immersiveMode,
++                    recentDocuments = uiState.recentDocuments,
++                    pdfEngine = viewModel.pdfEngine,
++                    onFocusPane = { viewModel.setFocusedPane(PaneId.LEFT) },
++                    onOpenNewPdf = { launchPicker(PaneId.LEFT) },
++                    onOpenRecent = { viewModel.openPdfInPane(Uri.parse(it.uriString), PaneId.LEFT) },
++                    onSelectTab = { viewModel.selectTab(PaneId.LEFT, it) },
++                    onCloseTab = { viewModel.closeTab(PaneId.LEFT, it) },
++                    onPageChanged = { tabId, page -> viewModel.updateCurrentPage(PaneId.LEFT, tabId, page) },
++                    onToggleViewMode = { viewModel.toggleViewMode(PaneId.LEFT, it) },
++                    onToggleCoverOffset = { viewModel.toggleCoverPageOffset(PaneId.LEFT, it) },
++                    onCycleReadingTheme = { viewModel.cycleReadingTheme(PaneId.LEFT, it) },
++                    onSetZoom = { tabId, scale -> viewModel.setZoomScale(PaneId.LEFT, tabId, scale) },
++                    onToggleThumbnails = { viewModel.toggleThumbnails(PaneId.LEFT, it) },
++                    onSetInkTool = { tabId, tool -> viewModel.setInkTool(PaneId.LEFT, tabId, tool) },
++                    onSetInkColor = { tabId, color -> viewModel.setInkColor(PaneId.LEFT, tabId, color) },
++                    onAddStroke = { tabId, page, stroke -> viewModel.addInkStroke(PaneId.LEFT, tabId, page, stroke) },
++                    onUndoStroke = { tabId, page -> viewModel.undoInkStroke(PaneId.LEFT, tabId, page) },
++                    onClearPageInk = { tabId, page -> viewModel.clearPageInk(PaneId.LEFT, tabId, page) },
++                    onDuplicateToOtherPane = { viewModel.duplicateTabToOtherPane(PaneId.LEFT) },
++                    onMoveToOtherPane = { viewModel.moveActiveTabToOtherPane(PaneId.LEFT) },
++                    onToggleImmersive = { viewModel.toggleImmersiveMode() }
++                )
++            } else {
++                Row(modifier = Modifier.fillMaxSize()) {
++                    // Left Independent Tabbed Pane
++                    ReaderPane(
++                        paneState = uiState.leftPane,
++                        isSplitScreen = true,
++                        isFocused = uiState.focusedPane == PaneId.LEFT,
++                        immersiveMode = uiState.immersiveMode,
++                        recentDocuments = uiState.recentDocuments,
++                        pdfEngine = viewModel.pdfEngine,
++                        onFocusPane = { viewModel.setFocusedPane(PaneId.LEFT) },
++                        onOpenNewPdf = { launchPicker(PaneId.LEFT) },
++                        onOpenRecent = { viewModel.openPdfInPane(Uri.parse(it.uriString), PaneId.LEFT) },
++                        onSelectTab = { viewModel.selectTab(PaneId.LEFT, it) },
++                        onCloseTab = { viewModel.closeTab(PaneId.LEFT, it) },
++                        onPageChanged = { tabId, page -> viewModel.updateCurrentPage(PaneId.LEFT, tabId, page) },
++                        onToggleViewMode = { viewModel.toggleViewMode(PaneId.LEFT, it) },
++                        onToggleCoverOffset = { viewModel.toggleCoverPageOffset(PaneId.LEFT, it) },
++                        onCycleReadingTheme = { viewModel.cycleReadingTheme(PaneId.LEFT, it) },
++                        onSetZoom = { tabId, scale -> viewModel.setZoomScale(PaneId.LEFT, tabId, scale) },
++                        onToggleThumbnails = { viewModel.toggleThumbnails(PaneId.LEFT, it) },
++                        onSetInkTool = { tabId, tool -> viewModel.setInkTool(PaneId.LEFT, tabId, tool) },
++                        onSetInkColor = { tabId, color -> viewModel.setInkColor(PaneId.LEFT, tabId, color) },
++                        onAddStroke = { tabId, page, stroke -> viewModel.addInkStroke(PaneId.LEFT, tabId, page, stroke) },
++                        onUndoStroke = { tabId, page -> viewModel.undoInkStroke(PaneId.LEFT, tabId, page) },
++                        onClearPageInk = { tabId, page -> viewModel.clearPageInk(PaneId.LEFT, tabId, page) },
++                        onDuplicateToOtherPane = { viewModel.duplicateTabToOtherPane(PaneId.LEFT) },
++                        onMoveToOtherPane = { viewModel.moveActiveTabToOtherPane(PaneId.LEFT) },
++                        onToggleImmersive = { viewModel.toggleImmersiveMode() },
++                        modifier = Modifier.weight(uiState.splitRatio)
++                    )
++
++                    // Draggable Split-Screen Divider Handle
++                    Box(
++                        contentAlignment = Alignment.Center,
++                        modifier = Modifier
++                            .width(12.dp)
++                            .fillMaxHeight()
++                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
++                            .pointerInput(totalWidthPx) {
++                                detectHorizontalDragGestures { change, dragAmount ->
++                                    change.consume()
++                                    viewModel.updateSplitRatio(dragAmount / totalWidthPx)
++                                }
++                            }
++                    ) {
++                        Box(
++                            modifier = Modifier
++                                .width(4.dp)
++                                .height(48.dp)
++                                .background(
++                                    MaterialTheme.colorScheme.outlineVariant,
++                                    RoundedCornerShape(4.dp)
++                                )
++                        )
++                    }
++
++                    // Right Independent Tabbed Pane
++                    ReaderPane(
++                        paneState = uiState.rightPane,
++                        isSplitScreen = true,
++                        isFocused = uiState.focusedPane == PaneId.RIGHT,
++                        immersiveMode = uiState.immersiveMode,
++                        recentDocuments = uiState.recentDocuments,
++                        pdfEngine = viewModel.pdfEngine,
++                        onFocusPane = { viewModel.setFocusedPane(PaneId.RIGHT) },
++                        onOpenNewPdf = { launchPicker(PaneId.RIGHT) },
++                        onOpenRecent = { viewModel.openPdfInPane(Uri.parse(it.uriString), PaneId.RIGHT) },
++                        onSelectTab = { viewModel.selectTab(PaneId.RIGHT, it) },
++                        onCloseTab = { viewModel.closeTab(PaneId.RIGHT, it) },
++                        onPageChanged = { tabId, page -> viewModel.updateCurrentPage(PaneId.RIGHT, tabId, page) },
++                        onToggleViewMode = { viewModel.toggleViewMode(PaneId.RIGHT, it) },
++                        onToggleCoverOffset = { viewModel.toggleCoverPageOffset(PaneId.RIGHT, it) },
++                        onCycleReadingTheme = { viewModel.cycleReadingTheme(PaneId.RIGHT, it) },
++                        onSetZoom = { tabId, scale -> viewModel.setZoomScale(PaneId.RIGHT, tabId, scale) },
++                        onToggleThumbnails = { viewModel.toggleThumbnails(PaneId.RIGHT, it) },
++                        onSetInkTool = { tabId, tool -> viewModel.setInkTool(PaneId.RIGHT, tabId, tool) },
++                        onSetInkColor = { tabId, color -> viewModel.setInkColor(PaneId.RIGHT, tabId, color) },
++                        onAddStroke = { tabId, page, stroke -> viewModel.addInkStroke(PaneId.RIGHT, tabId, page, stroke) },
++                        onUndoStroke = { tabId, page -> viewModel.undoInkStroke(PaneId.RIGHT, tabId, page) },
++                        onClearPageInk = { tabId, page -> viewModel.clearPageInk(PaneId.RIGHT, tabId, page) },
++                        onDuplicateToOtherPane = { viewModel.duplicateTabToOtherPane(PaneId.RIGHT) },
++                        onMoveToOtherPane = { viewModel.moveActiveTabToOtherPane(PaneId.RIGHT) },
++                        onToggleImmersive = { viewModel.toggleImmersiveMode() },
++                        modifier = Modifier.weight(1f - uiState.splitRatio)
++                    )
++                }
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/com/slatepdf/reader/ui/components/PdfTabStrip.kt b/app/src/main/java/com/slatepdf/reader/ui/components/PdfTabStrip.kt
+new file mode 100644
+index 0000000..83da14a
+--- /dev/null
++++ b/app/src/main/java/com/slatepdf/reader/ui/components/PdfTabStrip.kt
+@@ -0,0 +1,185 @@
++package com.slatepdf.reader.ui.components
++
++import androidx.compose.animation.animateColorAsState
++import androidx.compose.foundation.BorderStroke
++import androidx.compose.foundation.horizontalScroll
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.layout.widthIn
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.rounded.Add
++import androidx.compose.material.icons.rounded.Close
++import androidx.compose.material.icons.rounded.PictureAsPdf
++import androidx.compose.material3.FilledTonalIconButton
++import androidx.compose.material3.Icon
++import androidx.compose.material3.IconButton
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Surface
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.dp
++import com.slatepdf.reader.model.PdfTab
++
++@Composable
++fun PdfTabStrip(
++    tabs: List<PdfTab>,
++    activeTabId: String?,
++    isFocusedPane: Boolean,
++    paneLabel: String?,
++    onSelectTab: (String) -> Unit,
++    onCloseTab: (String) -> Unit,
++    onOpenNewTab: () -> Unit,
++    modifier: Modifier = Modifier
++) {
++    Surface(
++        modifier = modifier.fillMaxWidth(),
++        color = if (isFocusedPane) {
++            MaterialTheme.colorScheme.surfaceContainerHigh
++        } else {
++            MaterialTheme.colorScheme.surfaceContainer
++        },
++        tonalElevation = if (isFocusedPane) 3.dp else 1.dp
++    ) {
++        Row(
++            modifier = Modifier
++                .fillMaxWidth()
++                .padding(horizontal = 8.dp, vertical = 6.dp),
++            verticalAlignment = Alignment.CenterVertically
++        ) {
++            if (paneLabel != null) {
++                Surface(
++                    shape = RoundedCornerShape(8.dp),
++                    color = if (isFocusedPane) {
++                        MaterialTheme.colorScheme.primary
++                    } else {
++                        MaterialTheme.colorScheme.surfaceVariant
++                    }
++                ) {
++                    Text(
++                        text = paneLabel,
++                        style = MaterialTheme.typography.labelSmall,
++                        fontWeight = FontWeight.Bold,
++                        color = if (isFocusedPane) {
++                            MaterialTheme.colorScheme.onPrimary
++                        } else {
++                            MaterialTheme.colorScheme.onSurfaceVariant
++                        },
++                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
++                    )
++                }
++                Spacer(modifier = Modifier.width(6.dp))
++            }
++
++            Row(
++                modifier = Modifier
++                    .weight(1f)
++                    .horizontalScroll(rememberScrollState()),
++                horizontalArrangement = Arrangement.spacedBy(6.dp),
++                verticalAlignment = Alignment.CenterVertically
++            ) {
++                tabs.forEach { tab ->
++                    val selected = tab.id == activeTabId
++                    val containerColor by animateColorAsState(
++                        targetValue = if (selected) {
++                            MaterialTheme.colorScheme.primaryContainer
++                        } else {
++                            MaterialTheme.colorScheme.surface
++                        },
++                        label = "tabContainerColor"
++                    )
++                    val contentColor by animateColorAsState(
++                        targetValue = if (selected) {
++                            MaterialTheme.colorScheme.onPrimaryContainer
++                        } else {
++                            MaterialTheme.colorScheme.onSurfaceVariant
++                        },
++                        label = "tabContentColor"
++                    )
++
++                    Surface(
++                        onClick = { onSelectTab(tab.id) },
++                        shape = RoundedCornerShape(20.dp),
++                        color = containerColor,
++                        border = if (selected) {
++                            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
++                        } else {
++                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
++                        },
++                        modifier = Modifier.height(36.dp)
++                    ) {
++                        Row(
++                            modifier = Modifier
++                                .padding(start = 10.dp, end = 4.dp)
++                                .widthIn(min = 110.dp, max = 230.dp),
++                            verticalAlignment = Alignment.CenterVertically
++                        ) {
++                            Icon(
++                                imageVector = Icons.Rounded.PictureAsPdf,
++                                contentDescription = null,
++                                tint = contentColor,
++                                modifier = Modifier.size(16.dp)
++                            )
++                            Spacer(modifier = Modifier.width(6.dp))
++                            Text(
++                                text = tab.title.removeSuffix(".pdf"),
++                                style = MaterialTheme.typography.labelLarge,
++                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
++                                color = contentColor,
++                                maxLines = 1,
++                                overflow = TextOverflow.Ellipsis,
++                                modifier = Modifier.weight(1f, fill = false)
++                            )
++                            if (tab.pageCount > 0) {
++                                Spacer(modifier = Modifier.width(6.dp))
++                                Text(
++                                    text = "${tab.currentPage + 1}/${tab.pageCount}",
++                                    style = MaterialTheme.typography.labelSmall,
++                                    color = contentColor.copy(alpha = 0.72f)
++                                )
++                            }
++                            IconButton(
++                                onClick = { onCloseTab(tab.id) },
++                                modifier = Modifier.size(28.dp)
++                            ) {
++                                Icon(
++                                    imageVector = Icons.Rounded.Close,
++                                    contentDescription = "Close tab",
++                                    tint = contentColor.copy(alpha = 0.8f),
++                                    modifier = Modifier.size(15.dp)
++                                )
++                            }
++                        }
++                    }
++                }
++            }
++
++            Spacer(modifier = Modifier.width(6.dp))
++
++            FilledTonalIconButton(
++                onClick = onOpenNewTab,
++                shape = CircleShape,
++                modifier = Modifier.size(34.dp)
++            ) {
++                Icon(
++                    imageVector = Icons.Rounded.Add,
++                    contentDescription = "Open PDF in new tab",
++                    modifier = Modifier.size(18.dp)
++                )
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/com/slatepdf/reader/ui/components/PdfViewport.kt b/app/src/main/java/com/slatepdf/reader/ui/components/PdfViewport.kt
+new file mode 100644
+index 0000000..ac8e902
+--- /dev/null
++++ b/app/src/main/java/com/slatepdf/reader/ui/components/PdfViewport.kt
+@@ -0,0 +1,380 @@
++package com.slatepdf.reader.ui.components
++
++import android.graphics.Bitmap
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.Image
++import androidx.compose.foundation.background
++import androidx.compose.foundation.gestures.detectDragGestures
++import androidx.compose.foundation.gestures.detectTapGestures
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.BoxWithConstraints
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.aspectRatio
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.LazyListState
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.CircularProgressIndicator
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Surface
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateListOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.produceState
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.snapshotFlow
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.draw.shadow
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.BlendMode
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.ColorFilter
++import androidx.compose.ui.graphics.ColorMatrix
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.graphics.StrokeCap
++import androidx.compose.ui.graphics.StrokeJoin
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.unit.dp
++import com.slatepdf.reader.engine.PdfDocumentEngine
++import com.slatepdf.reader.model.InkStroke
++import com.slatepdf.reader.model.InkTool
++import com.slatepdf.reader.model.PageViewMode
++import com.slatepdf.reader.model.PdfTab
++import com.slatepdf.reader.model.ReadingTheme
++import com.slatepdf.reader.model.buildPageSpreads
++import kotlinx.coroutines.flow.distinctUntilChanged
++
++@Composable
++fun PdfViewport(
++    tab: PdfTab,
++    pdfEngine: PdfDocumentEngine,
++    listState: LazyListState,
++    onVisiblePageChanged: (Int) -> Unit,
++    onTapPage: () -> Unit,
++    onDoubleTapZoom: (Float) -> Unit,
++    onAddStroke: (pageIndex: Int, stroke: InkStroke) -> Unit,
++    modifier: Modifier = Modifier
++) {
++    val spreads = remember(tab.pageCount, tab.coverPageSeparate) {
++        buildPageSpreads(tab.pageCount, tab.coverPageSeparate)
++    }
++
++    val colorFilter = remember(tab.readingTheme) {
++        readingThemeColorFilter(tab.readingTheme)
++    }
++
++    val canvasBackground = when (tab.readingTheme) {
++        ReadingTheme.DAY -> MaterialTheme.colorScheme.surfaceContainerLowest
++        ReadingTheme.SEPIA -> Color(0xFFEDE2CE)
++        ReadingTheme.DARK_INVERT -> Color(0xFF14161A)
++        ReadingTheme.OLED_BLACK -> Color(0xFF000000)
++    }
++
++    // Track first visible page/spread
++    LaunchedEffect(listState, tab.viewMode, spreads) {
++        snapshotFlow { listState.firstVisibleItemIndex }
++            .distinctUntilChanged()
++            .collect { itemIdx ->
++                val pageIdx = if (tab.viewMode == PageViewMode.DUAL_SPREAD) {
++                    spreads.getOrNull(itemIdx)?.leftPageIndex ?: 0
++                } else {
++                    itemIdx
++                }
++                onVisiblePageChanged(pageIdx)
++            }
++    }
++
++    var panOffset by remember(tab.id, tab.zoomScale) { mutableStateOf(Offset.Zero) }
++    if (tab.zoomScale <= 1.01f && panOffset != Offset.Zero) {
++        panOffset = Offset.Zero
++    }
++
++    BoxWithConstraints(
++        modifier = modifier
++            .fillMaxSize()
++            .background(canvasBackground)
++            .pointerInput(tab.id, tab.zoomScale, tab.inkTool) {
++                if (tab.inkTool == InkTool.NONE) {
++                    detectTapGestures(
++                        onTap = { onTapPage() },
++                        onDoubleTap = {
++                            val nextZoom = if (tab.zoomScale > 1.25f) 1f else 2f
++                            onDoubleTapZoom(nextZoom)
++                        }
++                    )
++                }
++            }
++    ) {
++        val density = LocalDensity.current
++        val viewportWidthPx = with(density) { maxWidth.toPx() }
++        val isDual = tab.viewMode == PageViewMode.DUAL_SPREAD
++        val singleRenderWidthPx = ((viewportWidthPx - with(density) { 32.dp.toPx() }) * tab.zoomScale)
++            .toInt()
++            .coerceIn(320, 2600)
++        val dualRenderWidthPx = (((viewportWidthPx - with(density) { 44.dp.toPx() }) / 2f) * tab.zoomScale)
++            .toInt()
++            .coerceIn(280, 1800)
++
++        LazyColumn(
++            state = listState,
++            userScrollEnabled = tab.inkTool == InkTool.NONE,
++            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
++            verticalArrangement = Arrangement.spacedBy(14.dp),
++            modifier = Modifier
++                .fillMaxSize()
++                .graphicsLayer {
++                    scaleX = tab.zoomScale
++                    scaleY = tab.zoomScale
++                    translationX = panOffset.x
++                    translationY = panOffset.y
++                }
++        ) {
++            if (!isDual) {
++                items(
++                    count = tab.pageCount,
++                    key = { pageIndex -> "${tab.id}_single_$pageIndex" }
++                ) { pageIndex ->
++                    PdfPageCard(
++                        tab = tab,
++                        pageIndex = pageIndex,
++                        pdfEngine = pdfEngine,
++                        targetWidthPx = singleRenderWidthPx,
++                        colorFilter = colorFilter,
++                        onAddStroke = { stroke -> onAddStroke(pageIndex, stroke) },
++                        modifier = Modifier.fillMaxWidth()
++                    )
++                }
++            } else {
++                items(
++                    count = spreads.size,
++                    key = { idx -> "${tab.id}_spread_${spreads[idx].leftPageIndex}_${spreads[idx].rightPageIndex}" }
++                ) { idx ->
++                    val spread = spreads[idx]
++                    Row(
++                        modifier = Modifier.fillMaxWidth(),
++                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
++                        verticalAlignment = Alignment.CenterVertically
++                    ) {
++                        PdfPageCard(
++                            tab = tab,
++                            pageIndex = spread.leftPageIndex,
++                            pdfEngine = pdfEngine,
++                            targetWidthPx = dualRenderWidthPx,
++                            colorFilter = colorFilter,
++                            onAddStroke = { stroke -> onAddStroke(spread.leftPageIndex, stroke) },
++                            modifier = Modifier.weight(1f)
++                        )
++                        if (spread.rightPageIndex != null) {
++                            PdfPageCard(
++                                tab = tab,
++                                pageIndex = spread.rightPageIndex,
++                                pdfEngine = pdfEngine,
++                                targetWidthPx = dualRenderWidthPx,
++                                colorFilter = colorFilter,
++                                onAddStroke = { stroke -> onAddStroke(spread.rightPageIndex, stroke) },
++                                modifier = Modifier.weight(1f)
++                            )
++                        } else {
++                            // Keep solo cover / trailing last page centered & proportional
++                            Box(modifier = Modifier.weight(1f))
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun PdfPageCard(
++    tab: PdfTab,
++    pageIndex: Int,
++    pdfEngine: PdfDocumentEngine,
++    targetWidthPx: Int,
++    colorFilter: ColorFilter?,
++    onAddStroke: (InkStroke) -> Unit,
++    modifier: Modifier = Modifier
++) {
++    val aspectRatio by produceState(initialValue = 0.707f, tab.uri, pageIndex) {
++        value = pdfEngine.getPageAspectRatio(tab.uri, pageIndex)
++    }
++
++    val bitmap by produceState<Bitmap?>(initialValue = null, tab.uri, pageIndex, targetWidthPx) {
++        value = pdfEngine.renderPage(tab.uri, pageIndex, targetWidthPx, isThumbnail = false)
++    }
++
++    val committedStrokes = tab.strokesByPage[pageIndex].orEmpty()
++    val activeStrokePoints = remember(tab.id, pageIndex) { mutableStateListOf<Offset>() }
++
++    Box(
++        modifier = modifier
++            .aspectRatio(aspectRatio.coerceIn(0.45f, 2.2f))
++            .shadow(4.dp, RoundedCornerShape(6.dp))
++            .clip(RoundedCornerShape(6.dp))
++            .background(Color.White)
++    ) {
++        val currentBitmap = bitmap
++        if (currentBitmap != null && !currentBitmap.isRecycled) {
++            Image(
++                bitmap = currentBitmap.asImageBitmap(),
++                contentDescription = "Page ${pageIndex + 1}",
++                contentScale = ContentScale.FillBounds,
++                colorFilter = colorFilter,
++                modifier = Modifier.fillMaxSize()
++            )
++        } else {
++            Box(
++                modifier = Modifier.fillMaxSize(),
++                contentAlignment = Alignment.Center
++            ) {
++                CircularProgressIndicator(strokeWidth = 2.dp)
++            }
++        }
++
++        // Ink & Highlighter Annotation Overlay
++        Canvas(
++            modifier = Modifier
++                .fillMaxSize()
++                .pointerInput(tab.inkTool, tab.inkColor, tab.highlighterColor, pageIndex) {
++                    if (tab.inkTool == InkTool.NONE) return@pointerInput
++                    detectDragGestures(
++                        onDragStart = { startOffset ->
++                            activeStrokePoints.clear()
++                            activeStrokePoints.add(
++                                Offset(
++                                    (startOffset.x / size.width).coerceIn(0f, 1f),
++                                    (startOffset.y / size.height).coerceIn(0f, 1f)
++                                )
++                            )
++                        },
++                        onDrag = { change, _ ->
++                            change.consume()
++                            val pos = change.position
++                            activeStrokePoints.add(
++                                Offset(
++                                    (pos.x / size.width).coerceIn(0f, 1f),
++                                    (pos.y / size.height).coerceIn(0f, 1f)
++                                )
++                            )
++                        },
++                        onDragEnd = {
++                            if (activeStrokePoints.size >= 2) {
++                                val isHighlighter = tab.inkTool == InkTool.HIGHLIGHTER
++                                onAddStroke(
++                                    InkStroke(
++                                        points = activeStrokePoints.toList(),
++                                        color = if (isHighlighter) tab.highlighterColor else tab.inkColor,
++                                        widthRatio = if (isHighlighter) 0.024f else 0.0045f,
++                                        isHighlighter = isHighlighter
++                                    )
++                                )
++                            }
++                            activeStrokePoints.clear()
++                        },
++                        onDragCancel = {
++                            activeStrokePoints.clear()
++                        }
++                    )
++                }
++        ) {
++            fun drawNormalizedStroke(points: List<Offset>, color: Color, widthRatio: Float, isHighlighter: Boolean) {
++                if (points.size < 2) return
++                val path = Path().apply {
++                    moveTo(points.first().x * size.width, points.first().y * size.height)
++                    for (i in 1 until points.size) {
++                        lineTo(points[i].x * size.width, points[i].y * size.height)
++                    }
++                }
++                drawPath(
++                    path = path,
++                    color = if (isHighlighter) color.copy(alpha = 0.36f) else color,
++                    style = Stroke(
++                        width = (widthRatio * size.width).coerceAtLeast(3f),
++                        cap = StrokeCap.Round,
++                        join = StrokeJoin.Round
++                    ),
++                    blendMode = if (isHighlighter) BlendMode.Multiply else BlendMode.SrcOver
++                )
++            }
++
++            committedStrokes.forEach { stroke ->
++                drawNormalizedStroke(stroke.points, stroke.color, stroke.widthRatio, stroke.isHighlighter)
++            }
++
++            if (activeStrokePoints.size >= 2) {
++                val isHighlighter = tab.inkTool == InkTool.HIGHLIGHTER
++                drawNormalizedStroke(
++                    points = activeStrokePoints,
++                    color = if (isHighlighter) tab.highlighterColor else tab.inkColor,
++                    widthRatio = if (isHighlighter) 0.024f else 0.0045f,
++                    isHighlighter = isHighlighter
++                )
++            }
++        }
++
++        // Subtle page number chip in bottom-right corner
++        Surface(
++            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
++            shape = RoundedCornerShape(10.dp),
++            modifier = Modifier
++                .align(Alignment.BottomEnd)
++                .padding(8.dp)
++        ) {
++            Text(
++                text = "${pageIndex + 1}",
++                style = MaterialTheme.typography.labelSmall,
++                color = MaterialTheme.colorScheme.onSurface,
++                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
++            )
++        }
++    }
++}
++
++private fun readingThemeColorFilter(theme: ReadingTheme): ColorFilter? = when (theme) {
++    ReadingTheme.DAY -> null
++    ReadingTheme.SEPIA -> ColorFilter.colorMatrix(
++        ColorMatrix(
++            floatArrayOf(
++                0.95f, 0f, 0f, 0f, 6f,
++                0f, 0.90f, 0f, 0f, 2f,
++                0f, 0f, 0.78f, 0f, -6f,
++                0f, 0f, 0f, 1f, 0f
++            )
++        )
++    )
++    ReadingTheme.DARK_INVERT -> ColorFilter.colorMatrix(
++        ColorMatrix(
++            floatArrayOf(
++                -0.88f, 0f, 0f, 0f, 232f,
++                0f, -0.88f, 0f, 0f, 234f,
++                0f, 0f, -0.88f, 0f, 238f,
++                0f, 0f, 0f, 1f, 0f
++            )
++        )
++    )
++    ReadingTheme.OLED_BLACK -> ColorFilter.colorMatrix(
++        ColorMatrix(
++            floatArrayOf(
++                -1f, 0f, 0f, 0f, 255f,
++                0f, -1f, 0f, 0f, 255f,
++                0f, 0f, -1f, 0f, 255f,
++                0f, 0f, 0f, 1f, 0f
++            )
++        )
++    )
++}
+diff --git a/app/src/main/java/com/slatepdf/reader/ui/components/ReaderPane.kt b/app/src/main/java/com/slatepdf/reader/ui/components/ReaderPane.kt
+new file mode 100644
+index 0000000..6a544fc
+--- /dev/null
++++ b/app/src/main/java/com/slatepdf/reader/ui/components/ReaderPane.kt
+@@ -0,0 +1,592 @@
++package com.slatepdf.reader.ui.components
++
++import android.graphics.Bitmap
++import androidx.compose.animation.AnimatedVisibility
++import androidx.compose.animation.fadeIn
++import androidx.compose.animation.fadeOut
++import androidx.compose.animation.slideInHorizontally
++import androidx.compose.animation.slideInVertically
++import androidx.compose.animation.slideOutHorizontally
++import androidx.compose.animation.slideOutVertically
++import androidx.compose.foundation.BorderStroke
++import androidx.compose.foundation.Image
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.aspectRatio
++import androidx.compose.foundation.layout.fillMaxHeight
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.LazyListState
++import androidx.compose.foundation.lazy.rememberLazyListState
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.rounded.AutoStories
++import androidx.compose.material.icons.rounded.Brush
++import androidx.compose.material.icons.rounded.ContentCopy
++import androidx.compose.material.icons.rounded.Contrast
++import androidx.compose.material.icons.rounded.DeleteOutline
++import androidx.compose.material.icons.rounded.Draw
++import androidx.compose.material.icons.rounded.East
++import androidx.compose.material.icons.rounded.FirstPage
++import androidx.compose.material.icons.rounded.FolderOpen
++import androidx.compose.material.icons.rounded.GridView
++import androidx.compose.material.icons.rounded.PictureAsPdf
++import androidx.compose.material.icons.rounded.Undo
++import androidx.compose.material.icons.rounded.ViewStream
++import androidx.compose.material.icons.rounded.West
++import androidx.compose.material.icons.rounded.ZoomIn
++import androidx.compose.material.icons.rounded.ZoomOut
++import androidx.compose.material3.Button
++import androidx.compose.material3.HorizontalDivider
++import androidx.compose.material3.Icon
++import androidx.compose.material3.IconButton
++import androidx.compose.material3.IconButtonDefaults
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Slider
++import androidx.compose.material3.Surface
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.produceState
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.dp
++import com.slatepdf.reader.engine.PdfDocumentEngine
++import com.slatepdf.reader.model.InkStroke
++import com.slatepdf.reader.model.InkTool
++import com.slatepdf.reader.model.PageViewMode
++import com.slatepdf.reader.model.PaneId
++import com.slatepdf.reader.model.PdfTab
++import com.slatepdf.reader.model.ReaderPaneState
++import com.slatepdf.reader.model.RecentDocument
++import com.slatepdf.reader.model.buildPageSpreads
++import kotlinx.coroutines.launch
++
++@Composable
++fun ReaderPane(
++    paneState: ReaderPaneState,
++    isSplitScreen: Boolean,
++    isFocused: Boolean,
++    immersiveMode: Boolean,
++    recentDocuments: List<RecentDocument>,
++    pdfEngine: PdfDocumentEngine,
++    onFocusPane: () -> Unit,
++    onOpenNewPdf: () -> Unit,
++    onOpenRecent: (RecentDocument) -> Unit,
++    onSelectTab: (String) -> Unit,
++    onCloseTab: (String) -> Unit,
++    onPageChanged: (tabId: String, pageIndex: Int) -> Unit,
++    onToggleViewMode: (tabId: String) -> Unit,
++    onToggleCoverOffset: (tabId: String) -> Unit,
++    onCycleReadingTheme: (tabId: String) -> Unit,
++    onSetZoom: (tabId: String, scale: Float) -> Unit,
++    onToggleThumbnails: (tabId: String) -> Unit,
++    onSetInkTool: (tabId: String, tool: InkTool) -> Unit,
++    onSetInkColor: (tabId: String, color: Color) -> Unit,
++    onAddStroke: (tabId: String, pageIndex: Int, stroke: InkStroke) -> Unit,
++    onUndoStroke: (tabId: String, pageIndex: Int) -> Unit,
++    onClearPageInk: (tabId: String, pageIndex: Int) -> Unit,
++    onDuplicateToOtherPane: () -> Unit,
++    onMoveToOtherPane: () -> Unit,
++    onToggleImmersive: () -> Unit,
++    modifier: Modifier = Modifier
++) {
++    val activeTab = paneState.activeTab
++    val scope = rememberCoroutineScope()
++
++    Column(
++        modifier = modifier
++            .fillMaxSize()
++            .background(MaterialTheme.colorScheme.background)
++            .clickable(enabled = !isFocused, onClick = onFocusPane)
++    ) {
++        if (!immersiveMode) {
++            PdfTabStrip(
++                tabs = paneState.tabs,
++                activeTabId = activeTab?.id,
++                isFocusedPane = isFocused,
++                paneLabel = if (isSplitScreen) {
++                    if (paneState.paneId == PaneId.LEFT) "LEFT" else "RIGHT"
++                } else null,
++                onSelectTab = {
++                    onFocusPane()
++                    onSelectTab(it)
++                },
++                onCloseTab = onCloseTab,
++                onOpenNewTab = {
++                    onFocusPane()
++                    onOpenNewPdf()
++                }
++            )
++            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
++        }
++
++        if (activeTab == null) {
++            EmptyPaneLibrary(
++                paneLabel = if (isSplitScreen) {
++                    if (paneState.paneId == PaneId.LEFT) "Left Split Pane" else "Right Split Pane"
++                } else "SlatePDF Workspace",
++                recentDocuments = recentDocuments,
++                onOpenNewPdf = {
++                    onFocusPane()
++                    onOpenNewPdf()
++                },
++                onOpenRecent = {
++                    onFocusPane()
++                    onOpenRecent(it)
++                },
++                modifier = Modifier.weight(1f)
++            )
++        } else {
++            val listState = remember(activeTab.id) {
++                LazyListState(firstVisibleItemIndex = activeTab.currentPage)
++            }
++
++            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
++                Row(modifier = Modifier.fillMaxSize()) {
++                    // Collapsible Material 3 Supporting Pane for Page Thumbnails
++                    AnimatedVisibility(
++                        visible = activeTab.showThumbnails && !immersiveMode,
++                        enter = slideInHorizontally { -it } + fadeIn(),
++                        exit = slideOutHorizontally { -it } + fadeOut()
++                    ) {
++                        ThumbnailSidebar(
++                            tab = activeTab,
++                            pdfEngine = pdfEngine,
++                            onSelectPage = { pageIdx ->
++                                onPageChanged(activeTab.id, pageIdx)
++                                scope.launch {
++                                    val targetItem = if (activeTab.viewMode == PageViewMode.DUAL_SPREAD) {
++                                        buildPageSpreads(activeTab.pageCount, activeTab.coverPageSeparate)
++                                            .indexOfFirst { it.leftPageIndex == pageIdx || it.rightPageIndex == pageIdx }
++                                            .coerceAtLeast(0)
++                                    } else pageIdx
++                                    listState.animateScrollToItem(targetItem)
++                                }
++                            }
++                        )
++                    }
++
++                    PdfViewport(
++                        tab = activeTab,
++                        pdfEngine = pdfEngine,
++                        listState = listState,
++                        onVisiblePageChanged = { pageIdx ->
++                            onPageChanged(activeTab.id, pageIdx)
++                        },
++                        onTapPage = {
++                            onFocusPane()
++                            onToggleImmersive()
++                        },
++                        onDoubleTapZoom = { nextScale ->
++                            onSetZoom(activeTab.id, nextScale)
++                        },
++                        onAddStroke = { pageIdx, stroke ->
++                            onAddStroke(activeTab.id, pageIdx, stroke)
++                        },
++                        modifier = Modifier.weight(1f)
++                    )
++                }
++
++                // Floating Material 3 Expressive Pill Control Bar
++                AnimatedVisibility(
++                    visible = !immersiveMode,
++                    enter = slideInVertically { it } + fadeIn(),
++                    exit = slideOutVertically { it } + fadeOut(),
++                    modifier = Modifier
++                        .align(Alignment.BottomCenter)
++                        .padding(horizontal = 16.dp, vertical = 14.dp)
++                ) {
++                    FloatingReaderToolbar(
++                        tab = activeTab,
++                        paneId = paneState.paneId,
++                        isSplitScreen = isSplitScreen,
++                        onToggleThumbnails = { onToggleThumbnails(activeTab.id) },
++                        onToggleViewMode = { onToggleViewMode(activeTab.id) },
++                        onToggleCoverOffset = { onToggleCoverOffset(activeTab.id) },
++                        onCycleReadingTheme = { onCycleReadingTheme(activeTab.id) },
++                        onZoomOut = { onSetZoom(activeTab.id, (activeTab.zoomScale - 0.25f).coerceAtLeast(1f)) },
++                        onZoomIn = { onSetZoom(activeTab.id, (activeTab.zoomScale + 0.25f).coerceAtMost(4f)) },
++                        onSetInkTool = { tool -> onSetInkTool(activeTab.id, tool) },
++                        onSetInkColor = { color -> onSetInkColor(activeTab.id, color) },
++                        onUndoStroke = { onUndoStroke(activeTab.id, activeTab.currentPage) },
++                        onClearInk = { onClearPageInk(activeTab.id, activeTab.currentPage) },
++                        onDuplicateToOtherPane = onDuplicateToOtherPane,
++                        onMoveToOtherPane = onMoveToOtherPane,
++                        onScrubPage = { targetPage ->
++                            onPageChanged(activeTab.id, targetPage)
++                            scope.launch {
++                                val targetItem = if (activeTab.viewMode == PageViewMode.DUAL_SPREAD) {
++                                    buildPageSpreads(activeTab.pageCount, activeTab.coverPageSeparate)
++                                        .indexOfFirst { it.leftPageIndex == targetPage || it.rightPageIndex == targetPage }
++                                        .coerceAtLeast(0)
++                                } else targetPage
++                                listState.scrollToItem(targetItem)
++                            }
++                        }
++                    )
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun FloatingReaderToolbar(
++    tab: PdfTab,
++    paneId: PaneId,
++    isSplitScreen: Boolean,
++    onToggleThumbnails: () -> Unit,
++    onToggleViewMode: () -> Unit,
++    onToggleCoverOffset: () -> Unit,
++    onCycleReadingTheme: () -> Unit,
++    onZoomOut: () -> Unit,
++    onZoomIn: () -> Unit,
++    onSetInkTool: (InkTool) -> Unit,
++    onSetInkColor: (Color) -> Unit,
++    onUndoStroke: () -> Unit,
++    onClearInk: () -> Unit,
++    onDuplicateToOtherPane: () -> Unit,
++    onMoveToOtherPane: () -> Unit,
++    onScrubPage: (Int) -> Unit
++) {
++    Column(
++        horizontalAlignment = Alignment.CenterHorizontally,
++        verticalArrangement = Arrangement.spacedBy(8.dp)
++    ) {
++        // Ink color palette strip when Pen or Highlighter is active
++        AnimatedVisibility(visible = tab.inkTool != InkTool.NONE) {
++            Surface(
++                shape = RoundedCornerShape(24.dp),
++                color = MaterialTheme.colorScheme.surfaceContainerHigh,
++                tonalElevation = 6.dp,
++                shadowElevation = 6.dp
++            ) {
++                Row(
++                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
++                    verticalAlignment = Alignment.CenterVertically,
++                    horizontalArrangement = Arrangement.spacedBy(8.dp)
++                ) {
++                    val palette = if (tab.inkTool == InkTool.HIGHLIGHTER) {
++                        listOf(Color(0xFFFFEB3B), Color(0xFF81C784), Color(0xFF64B5F6), Color(0xFFF48FB1))
++                    } else {
++                        listOf(Color(0xFFD93025), Color(0xFF1A73E8), Color(0xFF188038), Color(0xFF1F1F1F))
++                    }
++                    palette.forEach { swatch ->
++                        val activeColor = if (tab.inkTool == InkTool.HIGHLIGHTER) tab.highlighterColor else tab.inkColor
++                        Surface(
++                            onClick = { onSetInkColor(swatch) },
++                            shape = CircleShape,
++                            color = swatch,
++                            border = if (activeColor == swatch) {
++                                BorderStroke(2.5.dp, MaterialTheme.colorScheme.primary)
++                            } else {
++                                BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
++                            },
++                            modifier = Modifier.size(24.dp)
++                        ) {}
++                    }
++                    IconButton(onClick = onUndoStroke, modifier = Modifier.size(32.dp)) {
++                        Icon(Icons.Rounded.Undo, contentDescription = "Undo stroke", modifier = Modifier.size(18.dp))
++                    }
++                    IconButton(onClick = onClearInk, modifier = Modifier.size(32.dp)) {
++                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Clear page ink", modifier = Modifier.size(18.dp))
++                    }
++                }
++            }
++        }
++
++        Surface(
++            shape = RoundedCornerShape(28.dp),
++            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
++            tonalElevation = 6.dp,
++            shadowElevation = 8.dp
++        ) {
++            Column(
++                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
++                horizontalAlignment = Alignment.CenterHorizontally
++            ) {
++                Row(
++                    verticalAlignment = Alignment.CenterVertically,
++                    horizontalArrangement = Arrangement.spacedBy(2.dp)
++                ) {
++                    IconButton(
++                        onClick = onToggleThumbnails,
++                        colors = if (tab.showThumbnails) IconButtonDefaults.filledTonalIconButtonColors()
++                        else IconButtonDefaults.iconButtonColors()
++                    ) {
++                        Icon(Icons.Rounded.GridView, contentDescription = "Page thumbnails")
++                    }
++
++                    IconButton(
++                        onClick = onToggleViewMode,
++                        colors = if (tab.viewMode == PageViewMode.DUAL_SPREAD) IconButtonDefaults.filledTonalIconButtonColors()
++                        else IconButtonDefaults.iconButtonColors()
++                    ) {
++                        Icon(
++                            imageVector = if (tab.viewMode == PageViewMode.DUAL_SPREAD) {
++                                Icons.Rounded.AutoStories
++                            } else {
++                                Icons.Rounded.ViewStream
++                            },
++                            contentDescription = "Toggle Dual Page Spread"
++                        )
++                    }
++
++                    if (tab.viewMode == PageViewMode.DUAL_SPREAD) {
++                        IconButton(
++                            onClick = onToggleCoverOffset,
++                            colors = if (tab.coverPageSeparate) IconButtonDefaults.filledTonalIconButtonColors()
++                            else IconButtonDefaults.iconButtonColors()
++                        ) {
++                            Icon(Icons.Rounded.FirstPage, contentDescription = "Toggle Cover Page Offset")
++                        }
++                    }
++
++                    IconButton(onClick = onCycleReadingTheme) {
++                        Icon(Icons.Rounded.Contrast, contentDescription = "Cycle Reading Theme")
++                    }
++
++                    IconButton(onClick = onZoomOut) {
++                        Icon(Icons.Rounded.ZoomOut, contentDescription = "Zoom out")
++                    }
++                    Text(
++                        text = "${(tab.zoomScale * 100).toInt()}%",
++                        style = MaterialTheme.typography.labelMedium,
++                        fontWeight = FontWeight.Medium
++                    )
++                    IconButton(onClick = onZoomIn) {
++                        Icon(Icons.Rounded.ZoomIn, contentDescription = "Zoom in")
++                    }
++
++                    IconButton(
++                        onClick = { onSetInkTool(InkTool.PEN) },
++                        colors = if (tab.inkTool == InkTool.PEN) IconButtonDefaults.filledTonalIconButtonColors()
++                        else IconButtonDefaults.iconButtonColors()
++                    ) {
++                        Icon(Icons.Rounded.Draw, contentDescription = "Pen tool")
++                    }
++
++                    IconButton(
++                        onClick = { onSetInkTool(InkTool.HIGHLIGHTER) },
++                        colors = if (tab.inkTool == InkTool.HIGHLIGHTER) IconButtonDefaults.filledTonalIconButtonColors()
++                        else IconButtonDefaults.iconButtonColors()
++                    ) {
++                        Icon(Icons.Rounded.Brush, contentDescription = "Highlighter tool")
++                    }
++
++                    IconButton(onClick = onDuplicateToOtherPane) {
++                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicate to Split Pane")
++                    }
++
++                    if (isSplitScreen) {
++                        IconButton(onClick = onMoveToOtherPane) {
++                            Icon(
++                                imageVector = if (paneId == PaneId.LEFT) Icons.Rounded.East else Icons.Rounded.West,
++                                contentDescription = "Move Tab to Other Pane"
++                            )
++                        }
++                    }
++                }
++
++                if (tab.pageCount > 1) {
++                    Row(
++                        modifier = Modifier
++                            .fillMaxWidth()
++                            .padding(horizontal = 6.dp),
++                        verticalAlignment = Alignment.CenterVertically,
++                        horizontalArrangement = Arrangement.spacedBy(10.dp)
++                    ) {
++                        Text(
++                            text = "${tab.currentPage + 1} / ${tab.pageCount}",
++                            style = MaterialTheme.typography.labelMedium,
++                            color = MaterialTheme.colorScheme.onSurfaceVariant
++                        )
++                        Slider(
++                            value = tab.currentPage.toFloat(),
++                            onValueChange = { onScrubPage(it.toInt()) },
++                            valueRange = 0f..(tab.pageCount - 1).toFloat(),
++                            modifier = Modifier.weight(1f).height(28.dp)
++                        )
++                    }
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun ThumbnailSidebar(
++    tab: PdfTab,
++    pdfEngine: PdfDocumentEngine,
++    onSelectPage: (Int) -> Unit
++) {
++    val thumbListState = rememberLazyListState()
++    Surface(
++        modifier = Modifier
++            .width(148.dp)
++            .fillMaxHeight(),
++        color = MaterialTheme.colorScheme.surfaceContainerLow,
++        tonalElevation = 2.dp
++    ) {
++        LazyColumn(
++            state = thumbListState,
++            contentPadding = PaddingValues(10.dp),
++            verticalArrangement = Arrangement.spacedBy(10.dp)
++        ) {
++            items(tab.pageCount, key = { "${tab.id}_thumb_$it" }) { pageIndex ->
++                val isCurrent = pageIndex == tab.currentPage
++                val bitmap by produceState<Bitmap?>(initialValue = null, tab.uri, pageIndex) {
++                    value = pdfEngine.renderPage(tab.uri, pageIndex, targetWidthPx = 220, isThumbnail = true)
++                }
++
++                Surface(
++                    onClick = { onSelectPage(pageIndex) },
++                    shape = RoundedCornerShape(10.dp),
++                    border = if (isCurrent) {
++                        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
++                    } else {
++                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
++                    },
++                    color = MaterialTheme.colorScheme.surface
++                ) {
++                    Column(
++                        horizontalAlignment = Alignment.CenterHorizontally,
++                        modifier = Modifier.padding(6.dp)
++                    ) {
++                        val bmp = bitmap
++                        Box(
++                            modifier = Modifier
++                                .fillMaxWidth()
++                                .aspectRatio(0.72f)
++                                .clip(RoundedCornerShape(6.dp))
++                                .background(Color.White)
++                        ) {
++                            if (bmp != null && !bmp.isRecycled) {
++                                Image(
++                                    bitmap = bmp.asImageBitmap(),
++                                    contentDescription = "Thumbnail ${pageIndex + 1}",
++                                    contentScale = ContentScale.Crop,
++                                    modifier = Modifier.fillMaxSize()
++                                )
++                            }
++                        }
++                        Spacer(modifier = Modifier.height(4.dp))
++                        Text(
++                            text = "Page ${pageIndex + 1}",
++                            style = MaterialTheme.typography.labelSmall,
++                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
++                            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
++                        )
++                    }
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun EmptyPaneLibrary(
++    paneLabel: String,
++    recentDocuments: List<RecentDocument>,
++    onOpenNewPdf: () -> Unit,
++    onOpenRecent: (RecentDocument) -> Unit,
++    modifier: Modifier = Modifier
++) {
++    Column(
++        modifier = modifier
++            .fillMaxSize()
++            .padding(24.dp),
++        horizontalAlignment = Alignment.CenterHorizontally,
++        verticalArrangement = Arrangement.Center
++    ) {
++        Icon(
++            imageVector = Icons.Rounded.PictureAsPdf,
++            contentDescription = null,
++            tint = MaterialTheme.colorScheme.primary,
++            modifier = Modifier.size(56.dp)
++        )
++        Spacer(modifier = Modifier.height(12.dp))
++        Text(
++            text = paneLabel,
++            style = MaterialTheme.typography.headlineSmall,
++            fontWeight = FontWeight.SemiBold
++        )
++        Spacer(modifier = Modifier.height(6.dp))
++        Text(
++            text = "Open a PDF to start reading in single page, dual-page spread, or side-by-side split view.",
++            style = MaterialTheme.typography.bodyMedium,
++            color = MaterialTheme.colorScheme.onSurfaceVariant
++        )
++        Spacer(modifier = Modifier.height(20.dp))
++        Button(onClick = onOpenNewPdf, shape = RoundedCornerShape(24.dp)) {
++            Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
++            Spacer(modifier = Modifier.width(8.dp))
++            Text("Open PDF Document")
++        }
++
++        if (recentDocuments.isNotEmpty()) {
++            Spacer(modifier = Modifier.height(28.dp))
++            Text(
++                text = "Recently Opened",
++                style = MaterialTheme.typography.titleSmall,
++                color = MaterialTheme.colorScheme.onSurfaceVariant
++            )
++            Spacer(modifier = Modifier.height(10.dp))
++            Column(
++                verticalArrangement = Arrangement.spacedBy(8.dp),
++                modifier = Modifier.fillMaxWidth(0.75f)
++            ) {
++                recentDocuments.take(5).forEach { doc ->
++                    Surface(
++                        onClick = { onOpenRecent(doc) },
++                        shape = RoundedCornerShape(14.dp),
++                        color = MaterialTheme.colorScheme.surfaceContainerLow,
++                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
++                    ) {
++                        Row(
++                            modifier = Modifier
++                                .fillMaxWidth()
++                                .padding(horizontal = 14.dp, vertical = 10.dp),
++                            verticalAlignment = Alignment.CenterVertically
++                        ) {
++                            Icon(
++                                imageVector = Icons.Rounded.PictureAsPdf,
++                                contentDescription = null,
++                                tint = MaterialTheme.colorScheme.primary,
++                                modifier = Modifier.size(20.dp)
++                            )
++                            Spacer(modifier = Modifier.width(10.dp))
++                            Text(
++                                text = doc.title,
++                                style = MaterialTheme.typography.bodyMedium,
++                                maxLines = 1,
++                                overflow = TextOverflow.Ellipsis
++                            )
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/com/slatepdf/reader/ui/theme/Theme.kt b/app/src/main/java/com/slatepdf/reader/ui/theme/Theme.kt
+new file mode 100644
+index 0000000..d48d5f8
+--- /dev/null
++++ b/app/src/main/java/com/slatepdf/reader/ui/theme/Theme.kt
+@@ -0,0 +1,63 @@
++package com.slatepdf.reader.ui.theme
++
++import android.os.Build
++import androidx.compose.foundation.isSystemInDarkTheme
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.darkColorScheme
++import androidx.compose.material3.dynamicDarkColorScheme
++import androidx.compose.material3.dynamicLightColorScheme
++import androidx.compose.material3.lightColorScheme
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.platform.LocalContext
++
++private val SlateLightColors = lightColorScheme(
++    primary = Color(0xFF2855B8),
++    onPrimary = Color(0xFFFFFFFF),
++    primaryContainer = Color(0xFFDCE6FF),
++    onPrimaryContainer = Color(0xFF001945),
++    secondary = Color(0xFF535E78),
++    onSecondary = Color(0xFFFFFFFF),
++    secondaryContainer = Color(0xFFD8E2FF),
++    onSecondaryContainer = Color(0xFF101B32),
++    tertiary = Color(0xFF6F5675),
++    surface = Color(0xFFF8F9FC),
++    surfaceVariant = Color(0xFFE3E7F0),
++    background = Color(0xFFF3F5FA)
++)
++
++private val SlateDarkColors = darkColorScheme(
++    primary = Color(0xFFB3C7FF),
++    onPrimary = Color(0xFF002B73),
++    primaryContainer = Color(0xFF0C3E9B),
++    onPrimaryContainer = Color(0xFFDCE6FF),
++    secondary = Color(0xFFBBC6E4),
++    onSecondary = Color(0xFF253048),
++    secondaryContainer = Color(0xFF3C4760),
++    onSecondaryContainer = Color(0xFFD8E2FF),
++    tertiary = Color(0xFFDDBCE1),
++    surface = Color(0xFF111318),
++    surfaceVariant = Color(0xFF232732),
++    background = Color(0xFF0C0E12)
++)
++
++@Composable
++fun SlatePdfTheme(
++    darkTheme: Boolean = isSystemInDarkTheme(),
++    dynamicColor: Boolean = true,
++    content: @Composable () -> Unit
++) {
++    val colorScheme = when {
++        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
++            val context = LocalContext.current
++            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
++        }
++        darkTheme -> SlateDarkColors
++        else -> SlateLightColors
++    }
++
++    MaterialTheme(
++        colorScheme = colorScheme,
++        content = content
++    )
++}
+diff --git a/app/src/main/java/com/slatepdf/reader/viewmodel/WorkspaceViewModel.kt b/app/src/main/java/com/slatepdf/reader/viewmodel/WorkspaceViewModel.kt
+new file mode 100644
+index 0000000..70f0ccd
+--- /dev/null
++++ b/app/src/main/java/com/slatepdf/reader/viewmodel/WorkspaceViewModel.kt
+@@ -0,0 +1,341 @@
++package com.slatepdf.reader.viewmodel
++
++import android.app.Application
++import android.content.Context
++import android.content.Intent
++import android.net.Uri
++import android.provider.OpenableColumns
++import androidx.compose.ui.graphics.Color
++import androidx.lifecycle.AndroidViewModel
++import androidx.lifecycle.viewModelScope
++import com.slatepdf.reader.engine.NativePdfEngine
++import com.slatepdf.reader.engine.PdfDocumentEngine
++import com.slatepdf.reader.model.InkStroke
++import com.slatepdf.reader.model.InkTool
++import com.slatepdf.reader.model.PageViewMode
++import com.slatepdf.reader.model.PaneId
++import com.slatepdf.reader.model.PdfTab
++import com.slatepdf.reader.model.ReaderPaneState
++import com.slatepdf.reader.model.ReadingTheme
++import com.slatepdf.reader.model.RecentDocument
++import com.slatepdf.reader.model.WorkspaceUiState
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.flow.update
++import kotlinx.coroutines.launch
++
++class WorkspaceViewModel(application: Application) : AndroidViewModel(application) {
++
++    val pdfEngine: PdfDocumentEngine = NativePdfEngine()
++
++    private val prefs = application.getSharedPreferences("slate_pdf_recents", Context.MODE_PRIVATE)
++
++    private val _uiState = MutableStateFlow(
++        WorkspaceUiState(recentDocuments = loadRecents())
++    )
++    val uiState: StateFlow<WorkspaceUiState> = _uiState.asStateFlow()
++
++    fun openPdfInPane(uri: Uri, targetPane: PaneId = _uiState.value.focusedPane) {
++        val context = getApplication<Application>()
++        // Persist read permission so recent files reopen cleanly across app restarts
++        runCatching {
++            context.contentResolver.takePersistableUriPermission(
++                uri,
++                Intent.FLAG_GRANT_READ_URI_PERMISSION
++            )
++        }
++
++        val title = resolveFileName(context, uri)
++        viewModelScope.launch {
++            try {
++                val pageCount = pdfEngine.openDocument(context, uri)
++                val newTab = PdfTab(
++                    uri = uri,
++                    title = title,
++                    pageCount = pageCount
++                )
++
++                _uiState.update { state ->
++                    val updatedState = when (targetPane) {
++                        PaneId.LEFT -> state.copy(
++                            focusedPane = PaneId.LEFT,
++                            leftPane = state.leftPane.copy(
++                                tabs = state.leftPane.tabs + newTab,
++                                activeTabId = newTab.id
++                            )
++                        )
++                        PaneId.RIGHT -> state.copy(
++                            isSplitScreen = true,
++                            focusedPane = PaneId.RIGHT,
++                            rightPane = state.rightPane.copy(
++                                tabs = state.rightPane.tabs + newTab,
++                                activeTabId = newTab.id
++                            )
++                        )
++                    }
++                    updatedState.copy(
++                        recentDocuments = recordRecent(uri.toString(), title),
++                        errorMessage = null
++                    )
++                }
++            } catch (e: Exception) {
++                _uiState.update {
++                    it.copy(errorMessage = "Could not open PDF: ${e.localizedMessage ?: "Unsupported or protected file"}")
++                }
++            }
++        }
++    }
++
++    fun selectTab(paneId: PaneId, tabId: String) {
++        _uiState.update { state ->
++            updatePane(state, paneId) { pane ->
++                pane.copy(activeTabId = tabId)
++            }.copy(focusedPane = paneId)
++        }
++    }
++
++    fun closeTab(paneId: PaneId, tabId: String) {
++        val currentPane = if (paneId == PaneId.LEFT) _uiState.value.leftPane else _uiState.value.rightPane
++        val closingTab = currentPane.tabs.firstOrNull { it.id == tabId } ?: return
++
++        viewModelScope.launch {
++            pdfEngine.releaseDocument(closingTab.uri)
++        }
++
++        _uiState.update { state ->
++            val updated = updatePane(state, paneId) { pane ->
++                val idx = pane.tabs.indexOfFirst { it.id == tabId }
++                val remaining = pane.tabs.filterNot { it.id == tabId }
++                val nextActive = when {
++                    remaining.isEmpty() -> null
++                    pane.activeTabId != tabId -> pane.activeTabId
++                    else -> remaining[idx.coerceAtMost(remaining.lastIndex)].id
++                }
++                pane.copy(tabs = remaining, activeTabId = nextActive)
++            }
++            // If right pane becomes empty, collapse split screen cleanly if left pane has tabs
++            if (paneId == PaneId.RIGHT && updated.rightPane.tabs.isEmpty() && updated.leftPane.tabs.isNotEmpty()) {
++                updated.copy(isSplitScreen = false, focusedPane = PaneId.LEFT)
++            } else {
++                updated
++            }
++        }
++    }
++
++    fun toggleSplitScreen() {
++        _uiState.update { state ->
++            val nextSplit = !state.isSplitScreen
++            state.copy(
++                isSplitScreen = nextSplit,
++                focusedPane = if (!nextSplit) PaneId.LEFT else state.focusedPane
++            )
++        }
++    }
++
++    fun updateSplitRatio(deltaFraction: Float) {
++        _uiState.update { state ->
++            state.copy(splitRatio = (state.splitRatio + deltaFraction).coerceIn(0.30f, 0.70f))
++        }
++    }
++
++    fun swapPanes() {
++        _uiState.update { state ->
++            val newLeft = state.rightPane.copy(paneId = PaneId.LEFT)
++            val newRight = state.leftPane.copy(paneId = PaneId.RIGHT)
++            state.copy(
++                leftPane = newLeft,
++                rightPane = newRight,
++                focusedPane = if (state.focusedPane == PaneId.LEFT) PaneId.RIGHT else PaneId.LEFT
++            )
++        }
++    }
++
++    /**
++     * Duplicate the active tab of one pane into the other pane so the user can view
++     * two different pages of the same PDF side-by-side.
++     */
++    fun duplicateTabToOtherPane(sourcePane: PaneId) {
++        val tab = (if (sourcePane == PaneId.LEFT) _uiState.value.leftPane else _uiState.value.rightPane).activeTab
++            ?: return
++        val destPane = if (sourcePane == PaneId.LEFT) PaneId.RIGHT else PaneId.LEFT
++        openPdfInPane(tab.uri, destPane)
++    }
++
++    /**
++     * Move a tab from one split pane to the other pane.
++     */
++    fun moveActiveTabToOtherPane(sourcePane: PaneId) {
++        val src = if (sourcePane == PaneId.LEFT) _uiState.value.leftPane else _uiState.value.rightPane
++        val tab = src.activeTab ?: return
++        val destPane = if (sourcePane == PaneId.LEFT) PaneId.RIGHT else PaneId.LEFT
++
++        _uiState.update { state ->
++            val withoutTab = updatePane(state, sourcePane) { pane ->
++                val remaining = pane.tabs.filterNot { it.id == tab.id }
++                pane.copy(tabs = remaining, activeTabId = remaining.lastOrNull()?.id)
++            }
++            updatePane(withoutTab, destPane) { pane ->
++                pane.copy(tabs = pane.tabs + tab, activeTabId = tab.id)
++            }.copy(isSplitScreen = true, focusedPane = destPane)
++        }
++    }
++
++    fun setFocusedPane(paneId: PaneId) {
++        _uiState.update { it.copy(focusedPane = paneId) }
++    }
++
++    fun toggleImmersiveMode() {
++        _uiState.update { it.copy(immersiveMode = !it.immersiveMode) }
++    }
++
++    fun updateCurrentPage(paneId: PaneId, tabId: String, pageIndex: Int) {
++        updateTab(paneId, tabId) { tab ->
++            tab.copy(currentPage = pageIndex.coerceIn(0, (tab.pageCount - 1).coerceAtLeast(0)))
++        }
++    }
++
++    fun toggleViewMode(paneId: PaneId, tabId: String) {
++        updateTab(paneId, tabId) { tab ->
++            val nextMode = if (tab.viewMode == PageViewMode.SINGLE_CONTINUOUS) {
++                PageViewMode.DUAL_SPREAD
++            } else {
++                PageViewMode.SINGLE_CONTINUOUS
++            }
++            tab.copy(viewMode = nextMode)
++        }
++    }
++
++    fun toggleCoverPageOffset(paneId: PaneId, tabId: String) {
++        updateTab(paneId, tabId) { tab ->
++            tab.copy(coverPageSeparate = !tab.coverPageSeparate)
++        }
++    }
++
++    fun cycleReadingTheme(paneId: PaneId, tabId: String) {
++        updateTab(paneId, tabId) { tab ->
++            val values = ReadingTheme.entries
++            val next = values[(values.indexOf(tab.readingTheme) + 1) % values.size]
++            tab.copy(readingTheme = next)
++        }
++    }
++
++    fun setZoomScale(paneId: PaneId, tabId: String, scale: Float) {
++        updateTab(paneId, tabId) { tab ->
++            tab.copy(zoomScale = scale.coerceIn(1f, 4f))
++        }
++    }
++
++    fun toggleThumbnails(paneId: PaneId, tabId: String) {
++        updateTab(paneId, tabId) { tab ->
++            tab.copy(showThumbnails = !tab.showThumbnails)
++        }
++    }
++
++    fun setInkTool(paneId: PaneId, tabId: String, tool: InkTool) {
++        updateTab(paneId, tabId) { tab ->
++            val nextTool = if (tab.inkTool == tool) InkTool.NONE else tool
++            tab.copy(inkTool = nextTool)
++        }
++    }
++
++    fun setInkColor(paneId: PaneId, tabId: String, color: Color) {
++        updateTab(paneId, tabId) { tab ->
++            if (tab.inkTool == InkTool.HIGHLIGHTER) {
++                tab.copy(highlighterColor = color)
++            } else {
++                tab.copy(inkColor = color)
++            }
++        }
++    }
++
++    fun addInkStroke(paneId: PaneId, tabId: String, pageIndex: Int, stroke: InkStroke) {
++        updateTab(paneId, tabId) { tab ->
++            val existing = tab.strokesByPage[pageIndex].orEmpty()
++            tab.copy(strokesByPage = tab.strokesByPage + (pageIndex to (existing + stroke)))
++        }
++    }
++
++    fun undoInkStroke(paneId: PaneId, tabId: String, pageIndex: Int) {
++        updateTab(paneId, tabId) { tab ->
++            val existing = tab.strokesByPage[pageIndex].orEmpty()
++            if (existing.isEmpty()) tab
++            else tab.copy(strokesByPage = tab.strokesByPage + (pageIndex to existing.dropLast(1)))
++        }
++    }
++
++    fun clearPageInk(paneId: PaneId, tabId: String, pageIndex: Int) {
++        updateTab(paneId, tabId) { tab ->
++            tab.copy(strokesByPage = tab.strokesByPage - pageIndex)
++        }
++    }
++
++    fun dismissError() {
++        _uiState.update { it.copy(errorMessage = null) }
++    }
++
++    private fun updatePane(
++        state: WorkspaceUiState,
++        paneId: PaneId,
++        transform: (ReaderPaneState) -> ReaderPaneState
++    ): WorkspaceUiState = when (paneId) {
++        PaneId.LEFT -> state.copy(leftPane = transform(state.leftPane))
++        PaneId.RIGHT -> state.copy(rightPane = transform(state.rightPane))
++    }
++
++    private fun updateTab(paneId: PaneId, tabId: String, transform: (PdfTab) -> PdfTab) {
++        _uiState.update { state ->
++            updatePane(state, paneId) { pane ->
++                pane.copy(
++                    tabs = pane.tabs.map { tab ->
++                        if (tab.id == tabId) transform(tab) else tab
++                    }
++                )
++            }
++        }
++    }
++
++    private fun resolveFileName(context: Context, uri: Uri): String {
++        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
++            if (cursor.moveToFirst()) {
++                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
++                if (idx >= 0) {
++                    val name = cursor.getString(idx)
++                    if (!name.isNullOrBlank()) return name
++                }
++            }
++        }
++        return uri.lastPathSegment?.substringAfterLast('/') ?: "Document.pdf"
++    }
++
++    private fun loadRecents(): List<RecentDocument> {
++        val raw = prefs.getString("recents_v1", "").orEmpty()
++        if (raw.isBlank()) return emptyList()
++        return raw.split("\n").mapNotNull { line ->
++            val parts = line.split("|")
++            if (parts.size >= 3) {
++                RecentDocument(
++                    uriString = parts[0],
++                    title = parts[1],
++                    lastOpenedEpochMs = parts[2].toLongOrNull() ?: 0L
++                )
++            } else null
++        }.sortedByDescending { it.lastOpenedEpochMs }
++    }
++
++    private fun recordRecent(uriString: String, title: String): List<RecentDocument> {
++        val now = System.currentTimeMillis()
++        val updated = (listOf(RecentDocument(uriString, title.replace("|", " "), now)) +
++            _uiState.value.recentDocuments.filterNot { it.uriString == uriString }).take(12)
++        val encoded = updated.joinToString("\n") { "${it.uriString}|${it.title}|${it.lastOpenedEpochMs}" }
++        prefs.edit().putString("recents_v1", encoded).apply()
++        return updated
++    }
++
++    override fun onCleared() {
++        super.onCleared()
++        viewModelScope.launch {
++            pdfEngine.releaseAll()
++        }
++    }
++}
+diff --git a/app/src/main/res/drawable/ic_launcher_background.xml b/app/src/main/res/drawable/ic_launcher_background.xml
+new file mode 100644
+index 0000000..75a8028
+--- /dev/null
++++ b/app/src/main/res/drawable/ic_launcher_background.xml
+@@ -0,0 +1,9 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="108dp"
++    android:height="108dp"
++    android:viewportWidth="108"
++    android:viewportHeight="108">
++    <path
++        android:fillColor="#1E3A8A"
++        android:pathData="M0,0h108v108h-108z" />
++</vector>
+diff --git a/app/src/main/res/drawable/ic_launcher_foreground.xml b/app/src/main/res/drawable/ic_launcher_foreground.xml
+new file mode 100644
+index 0000000..3db4f65
+--- /dev/null
++++ b/app/src/main/res/drawable/ic_launcher_foreground.xml
+@@ -0,0 +1,15 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="108dp"
++    android:height="108dp"
++    android:viewportWidth="108"
++    android:viewportHeight="108">
++    <path
++        android:fillColor="#FFFFFF"
++        android:pathData="M34,26h28l12,12v44c0,2.2 -1.8,4 -4,4H34c-2.2,0 -4,-1.8 -4,-4V30C30,27.8 31.8,26 34,26z" />
++    <path
++        android:fillColor="#93C5FD"
++        android:pathData="M62,26v12h12L62,26z" />
++    <path
++        android:fillColor="#1E3A8A"
++        android:pathData="M38,48h32v4H38zM38,58h32v4H38zM38,68h20v4H38z" />
++</vector>
+diff --git a/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml b/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+new file mode 100644
+index 0000000..6b78462
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
++    <background android:drawable="@drawable/ic_launcher_background" />
++    <foreground android:drawable="@drawable/ic_launcher_foreground" />
++</adaptive-icon>
+diff --git a/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml b/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+new file mode 100644
+index 0000000..6b78462
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
++    <background android:drawable="@drawable/ic_launcher_background" />
++    <foreground android:drawable="@drawable/ic_launcher_foreground" />
++</adaptive-icon>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+new file mode 100644
+index 0000000..2c9ee08
+--- /dev/null
++++ b/app/src/main/res/values/strings.xml
+@@ -0,0 +1,3 @@
++<resources>
++    <string name="app_name">SlatePDF</string>
++</resources>
+diff --git a/app/src/main/res/values/themes.xml b/app/src/main/res/values/themes.xml
+new file mode 100644
+index 0000000..4bd55b4
+--- /dev/null
++++ b/app/src/main/res/values/themes.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <style name="Theme.SlatePDF" parent="android:Theme.Material.Light.NoActionBar" />
++</resources>
+diff --git a/build.gradle.kts b/build.gradle.kts
+new file mode 100644
+index 0000000..1b4481a
+--- /dev/null
++++ b/build.gradle.kts
+@@ -0,0 +1,5 @@
++plugins {
++    id("com.android.application") version "8.7.3" apply false
++    id("org.jetbrains.kotlin.android") version "2.0.21" apply false
++    id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
++}
+diff --git a/gradle.properties b/gradle.properties
+new file mode 100644
+index 0000000..f0a2e55
+--- /dev/null
++++ b/gradle.properties
+@@ -0,0 +1,4 @@
++org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
++android.useAndroidX=true
++kotlin.code.style=official
++android.nonTransitiveRClass=true
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+new file mode 100644
+index 0000000..e2847c8
+--- /dev/null
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -0,0 +1,7 @@
++distributionBase=GRADLE_USER_HOME
++distributionPath=wrapper/dists
++distributionUrl=https\://services.gradle.org/distributions/gradle-8.11.1-bin.zip
++networkTimeout=10000
++validateDistributionUrl=true
++zipStoreBase=GRADLE_USER_HOME
++zipStorePath=wrapper/dists
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+new file mode 100644
+index 0000000..b6fab09
+--- /dev/null
++++ b/settings.gradle.kts
+@@ -0,0 +1,23 @@
++pluginManagement {
++    repositories {
++        google {
++            content {
++                includeGroupByRegex("com\\.android.*")
++                includeGroupByRegex("com\\.google.*")
++                includeGroupByRegex("androidx.*")
++            }
++        }
++        mavenCentral()
++        gradlePluginPortal()
++    }
++}
++dependencyResolutionManagement {
++    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
++    repositories {
++        google()
++        mavenCentral()
++    }
++}
++
++rootProject.name = "SlatePDF"
++include(":app")
