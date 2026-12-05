@@ -1,0 +1,190 @@
+diff --git a/.github/workflows/android-build.yml b/.github/workflows/android-build.yml
+index db21ba3..a2e5c5d 100644
+--- a/.github/workflows/android-build.yml
++++ b/.github/workflows/android-build.yml
+@@ -1,15 +1,20 @@
+-name: Build SlatePDF Android APK
++name: Build & Release SlatePDF APK
+ 
+ on:
+   push:
+     branches: [ main, master ]
+-  pull_request:
+-    branches: [ main, master ]
++    paths-ignore:
++      - 'Patches/**'
++      - '**.md'
+   workflow_dispatch:
+ 
++permissions:
++  contents: write
++  actions: write
++
+ jobs:
+-  build:
+-    name: Assemble Debug APK
++  build-release:
++    name: Build & Publish Release APK
+     runs-on: ubuntu-latest
+ 
+     steps:
+@@ -17,7 +22,7 @@ jobs:
+         uses: actions/checkout@v6
+ 
+       - name: Set up JDK 17
+-        uses: actions/setup-java@v4
++        uses: actions/setup-java@v5
+         with:
+           java-version: '17'
+           distribution: 'temurin'
+@@ -26,13 +31,89 @@ jobs:
+         uses: gradle/actions/setup-gradle@v4
+         with:
+           gradle-version: '8.11.1'
++          cache-disabled: true
+ 
+-      - name: Build Debug APK
+-        run: gradle assembleDebug --stacktrace
++      - name: Compute Dynamic Version
++        id: ver
++        run: |
++          VERSION_CODE="${GITHUB_RUN_NUMBER}"
++          VERSION_NAME="0.1.${GITHUB_RUN_NUMBER}"
++          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
++          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
++          echo "tag=v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
++          echo "Building SlatePDF v${VERSION_NAME} (code ${VERSION_CODE})"
+ 
+-      - name: Upload Debug APK
+-        uses: actions/upload-artifact@v4
+-        with:
+-          name: SlatePDF-debug-apk
+-          path: app/build/outputs/apk/debug/app-debug.apk
+-          retention-days: 30
++      - name: Prepare Release Keystore
++        env:
++          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
++          STORE_PASS: ${{ secrets.SIGNING_STORE_PASSWORD }}
++          KEY_ALIAS_SECRET: ${{ secrets.SIGNING_KEY_ALIAS }}
++          KEY_PASS: ${{ secrets.SIGNING_KEY_PASSWORD }}
++        run: |
++          KEYSTORE_FILE="${RUNNER_TEMP}/slatepdf-release.jks"
++          if [ -n "$KEYSTORE_B64" ]; then
++            echo "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_FILE"
++            echo "KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
++            echo "KEYSTORE_PASSWORD=${STORE_PASS}" >> "$GITHUB_ENV"
++            echo "KEY_ALIAS=${KEY_ALIAS_SECRET}" >> "$GITHUB_ENV"
++            echo "KEY_PASSWORD=${KEY_PASS}" >> "$GITHUB_ENV"
++            echo "Using repository signing keystore."
++          else
++            keytool -genkeypair -v \
++              -keystore "$KEYSTORE_FILE" \
++              -keyalg RSA -keysize 2048 -validity 10000 \
++              -alias slatepdf \
++              -storepass slatepdf123 -keypass slatepdf123 \
++              -dname "CN=SlatePDF, OU=Mobile, O=SlatePDF, L=Dhaka, S=Dhaka, C=BD"
++            echo "KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
++            echo "KEYSTORE_PASSWORD=slatepdf123" >> "$GITHUB_ENV"
++            echo "KEY_ALIAS=slatepdf" >> "$GITHUB_ENV"
++            echo "KEY_PASSWORD=slatepdf123" >> "$GITHUB_ENV"
++            echo "Generated temporary release signing keystore (add SIGNING_KEYSTORE_BASE64 secret for persistent upgrades)."
++          fi
++
++      - name: Build Signed Release APK
++        run: |
++          set -o pipefail
++          gradle assembleRelease \
++            -PversionCode=${{ steps.ver.outputs.version_code }} \
++            -PversionName=${{ steps.ver.outputs.version_name }} \
++            --no-daemon --stacktrace 2>&1 | tee "${RUNNER_TEMP}/build.log"
++
++      - name: Summarize Build Error on Failure
++        if: failure()
++        run: |
++          echo "### Build Failure Tail" >> "$GITHUB_STEP_SUMMARY"
++          echo '```text' >> "$GITHUB_STEP_SUMMARY"
++          tail -n 80 "${RUNNER_TEMP}/build.log" >> "$GITHUB_STEP_SUMMARY"
++          echo '```' >> "$GITHUB_STEP_SUMMARY"
++
++      - name: Publish Release APK to GitHub Releases
++        env:
++          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
++        run: |
++          TAG="${{ steps.ver.outputs.tag }}"
++          VERSION_NAME="${{ steps.ver.outputs.version_name }}"
++          APK_SRC="app/build/outputs/apk/release/app-release.apk"
++          APK_NAMED="SlatePDF-v${VERSION_NAME}-release.apk"
++          cp "$APK_SRC" "$APK_NAMED"
++
++          gh release create "$TAG" "$APK_NAMED" \
++            --title "SlatePDF v${VERSION_NAME}" \
++            --notes "Automated release build **v${VERSION_NAME}** (versionCode \`${{ steps.ver.outputs.version_code }}\`) from commit \`${GITHUB_SHA::12}\`."
++
++      - name: Auto-Clean GitHub Actions Caches & Local Gradle Cache
++        if: always()
++        env:
++          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
++        run: |
++          rm -rf "$HOME/.gradle/caches" "$HOME/.gradle/wrapper" || true
++          CACHE_IDS=$(gh cache list --limit 100 --json id --jq '.[].id' 2>/dev/null || true)
++          if [ -n "$CACHE_IDS" ]; then
++            for cid in $CACHE_IDS; do
++              gh cache delete "$cid" || true
++            done
++            echo "Cleaned GitHub Actions caches."
++          else
++            echo "No GitHub Actions caches to clean."
++          fi
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 9837907..9a13a6a 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -4,6 +4,9 @@ plugins {
+     id("org.jetbrains.kotlin.plugin.compose")
+ }
+ 
++val dynamicVersionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
++val dynamicVersionName = (project.findProperty("versionName") as String?) ?: "0.1.0"
++
+ android {
+     namespace = "com.slatepdf.reader"
+     compileSdk = 35
+@@ -12,14 +15,26 @@ android {
+         applicationId = "com.slatepdf.reader"
+         minSdk = 26
+         targetSdk = 35
+-        versionCode = 1
+-        versionName = "0.1.0"
++        versionCode = dynamicVersionCode
++        versionName = dynamicVersionName
+ 
+         vectorDrawables {
+             useSupportLibrary = true
+         }
+     }
+ 
++    signingConfigs {
++        create("release") {
++            val keystorePath = System.getenv("KEYSTORE_PATH")
++            if (!keystorePath.isNullOrBlank()) {
++                storeFile = file(keystorePath)
++                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
++                keyAlias = System.getenv("KEY_ALIAS") ?: ""
++                keyPassword = System.getenv("KEY_PASSWORD") ?: ""
++            }
++        }
++    }
++
+     buildTypes {
+         release {
+             isMinifyEnabled = false
+@@ -27,6 +42,9 @@ android {
+                 getDefaultProguardFile("proguard-android-optimize.txt"),
+                 "proguard-rules.pro"
+             )
++            if (!System.getenv("KEYSTORE_PATH").isNullOrBlank()) {
++                signingConfig = signingConfigs.getByName("release")
++            }
+         }
+     }
+ 
